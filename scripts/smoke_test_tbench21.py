@@ -38,12 +38,20 @@ def pull_task(cache=CACHE):
         git(cache, "remote", "add", "origin", UPSTREAM)
     if git(cache, "remote", "get-url", "origin") != UPSTREAM:
         raise ValueError(f"Unexpected remote in {cache}")
+    # Older Git versions require an explicit partial-clone extension before
+    # accepting fetch --filter in a repo created with git init. Configure it
+    # on every run so an interrupted/failed initial pull can be retried.
+    git(cache, "config", "--local", "core.repositoryformatversion", "1")
+    git(cache, "config", "--local", "extensions.partialClone", "origin")
+    git(cache, "config", "--local", "remote.origin.promisor", "true")
+    git(cache, "config", "--local", "remote.origin.partialclonefilter", "blob:none")
     git(cache, "sparse-checkout", "init", "--no-cone")
     git(cache, "sparse-checkout", "set", "--no-cone",
         f"/{TASK_REL}/instruction.md", f"/{TASK_REL}/task.toml",
         f"/{TASK_REL}/environment/", f"/{TASK_REL}/tests/")
     # Avoid re-fetching on subsequent runs when the pinned commit is cached.
     if subprocess.run(["git", "-C", str(cache), "cat-file", "-e", REVISION + "^{commit}"],
+                      env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         git(cache, "fetch", "--depth=1", "--filter=blob:none", "origin", REVISION)
     git(cache, "checkout", "--detach", REVISION)
@@ -130,3 +138,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

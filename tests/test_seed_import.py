@@ -93,6 +93,10 @@ class SeedImporterTests(unittest.TestCase):
         origin = self.root / "upstream"
         origin.mkdir()
         subprocess.run(["git", "-C", str(origin), "init", "-q"], check=True)
+        # Exercise an actual filtered fetch, not a local server that silently
+        # ignores blob filtering.
+        smoke.git(origin, "config", "uploadpack.allowFilter", "true")
+        smoke.git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
         task = origin / smoke.TASK_REL
         for name, value in {
             "instruction.md": "fixture",
@@ -108,13 +112,39 @@ class SeedImporterTests(unittest.TestCase):
                   "user.email=smoke@example.invalid", "commit", "-qm", "fixture")
         with patch.object(smoke, "UPSTREAM", origin.as_uri()), patch.object(
                 smoke, "REVISION", smoke.git(origin, "rev-parse", "HEAD")):
-            checkout = smoke.pull_task(self.root / "cache")
-            self.assertTrue((checkout / "instruction.md").is_file())
-            self.assertTrue((checkout / "environment/Dockerfile").is_file())
-            self.assertTrue((checkout / "tests/test.sh").is_file())
-            self.assertFalse((checkout / "solution").exists())
-            self.assertEqual(smoke.pull_task(self.root / "cache"), checkout)
+            real_git = smoke.git
+
+            def older_git(cache, *args):
+                # Reproduce the reported failure if --filter is passed before
+                # a partial-clone extension has been registered.
+                if args[:1] == ("fetch",) and "--filter=blob:none" in args:
+                    self.assertEqual(real_git(cache, "config", "--local", "--get",
+                                              "core.repositoryformatversion"), "1")
+                    self.assertEqual(real_git(cache, "config", "--local", "--get",
+                                              "extensions.partialClone"), "origin")
+                    self.assertEqual(real_git(cache, "config", "--local", "--get",
+                                              "remote.origin.promisor"), "true")
+                return real_git(cache, *args)
+
+            with patch.object(smoke, "git", side_effect=older_git):
+                for name in ("fresh-cache", "failed-cache"):
+                    with self.subTest(cache=name):
+                        cache = self.root / name
+                        if name == "failed-cache":
+                            # Re-create a cache left by the old script after
+                            # the first fetch failed, with no partial clone.
+                            cache.mkdir()
+                            real_git(cache, "init", "-q")
+                            real_git(cache, "remote", "add", "origin", origin.as_uri())
+                            real_git(cache, "sparse-checkout", "init", "--no-cone")
+                        checkout = smoke.pull_task(cache)
+                        self.assertTrue((checkout / "instruction.md").is_file())
+                        self.assertTrue((checkout / "environment/Dockerfile").is_file())
+                        self.assertTrue((checkout / "tests/test.sh").is_file())
+                        self.assertFalse((checkout / "solution").exists())
+                        self.assertEqual(smoke.pull_task(cache), checkout)
 
 
 if __name__ == "__main__":
     unittest.main()
+
