@@ -284,4 +284,8 @@ The reviewer now defaults to a repository-local, ignored state/reviewed_experime
 
 **Built with Claude Code** 🤖 - This entire multi-agent system was developed using Claude Code, demonstrating the power of AI agents building infrastructure for other AI agents.
 
+## Stage 4: Native Harbor export and independent evaluation (local only)
 
+After a successful review, export an approved datapoint to the Terminal-Bench 2.1-style Harbor task format. The optional private Oracle is explicitly supplied and is never copied into the Docker build context. Run independent nop (reward 0) and Oracle (reward 1) baselines before evaluating with Claude Code. The original three agent workflows remain unchanged.
+
+See [Harbor export and evaluation](docs/harbor-evaluation.md) for the pinned Harbor installation, independent smoke test, export, Oracle packaging, baseline validation, and local-model solving commands. All generated outputs and trial logs stay under ignored local paths.

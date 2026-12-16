@@ -250,6 +250,10 @@ uv run python data_pipeline.py list --type draft_dp
 uv run python data_pipeline.py list --type review_dp
 ```
 
+## Optional Stage 4: test approved tasks in Harbor
+
+After review, follow [Harbor export and independent evaluation](harbor-evaluation.md) to export the approved datapoint, verify it in new containers with nop and Oracle, and run a fresh Claude Code solving agent against a solution-free export. Do not reset the queue or publish generated artifacts.
+
 ## 7. Future sessions and rerunning a task
 
 To return to the existing run, pull any updates, activate the virtual environment, reapply the endpoint/model variables from steps 2–3 (unless already exported), and use the existing queue:
