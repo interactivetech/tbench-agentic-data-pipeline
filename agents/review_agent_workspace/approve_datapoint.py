@@ -4,7 +4,7 @@ approve_datapoint.py - Approve a reviewed datapoint and add it to production dat
 
 Usage:
     python approve_datapoint.py \
-        --review-csv review/datapoints_for_review.csv \
+        --review-csv state/review/datapoints_for_review.csv \
         --task-id draft_001_a \
         --latest-csv /path/to/latest.csv
 """
@@ -147,6 +147,7 @@ def approve_datapoint(
     prod_rows.append(approved_datapoint)
     
     # Write updated production CSV atomically
+    latest_csv_path.parent.mkdir(parents=True, exist_ok=True)
     temp_fd, temp_path = tempfile.mkstemp(suffix='.csv', dir=latest_csv_path.parent)
     try:
         with os.fdopen(temp_fd, 'w', newline='') as f:
@@ -221,7 +222,7 @@ def main():
         epilog="""
 Example:
     python approve_datapoint.py \\
-        --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \\
+        --review-csv state/review/datapoints_for_review.csv \\
         --task-id draft_001_a \\
         --latest-csv ../datasets/v1/versioned_datasets/latest.csv \\
         --category software-engineering \\
@@ -236,8 +237,8 @@ Example:
     parser.add_argument('--task-id', required=True, 
                         help='Task ID to approve')
     parser.add_argument('--latest-csv', type=Path,
-                        default=Path('/Users/danaustin/Documents/Projects/terminal_bench_training/workings/ds/datasets/v1/versioned_datasets/latest.csv'),
-                        help='Path to the production latest.csv file (default: /Users/danaustin/Documents/Projects/terminal_bench_training/workings/ds/datasets/v1/versioned_datasets/latest.csv)')
+                        default=Path(__file__).resolve().parents[2] / 'state' / 'reviewed_experiment.csv',
+                        help='Output CSV (default: state/reviewed_experiment.csv; evaluation only)')
     parser.add_argument('--category', required=True,
                         help='Category for the datapoint (e.g., software-engineering)')
     parser.add_argument('--tags', required=True,

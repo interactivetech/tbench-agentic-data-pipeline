@@ -220,8 +220,8 @@ Example:
     python add_dp_to_review.py --task-id draft_001_a
     
 This will:
-1. Add the datapoint to review/datapoints_for_review.csv with a review timestamp
-2. Only after successful addition, remove it from staging/datapoints.csv
+1. Add the datapoint to state/review/datapoints_for_review.csv with a review timestamp
+2. Only after successful addition, remove it from state/staging/datapoints.csv
 3. Create a comprehensive artifact in artifacts/final_dps/
 4. Complete the draft task (marking it as completed)
 5. Create a new review_dp task for the Review Agent
@@ -235,8 +235,8 @@ This will:
     
     # Define paths
     base_path = Path(__file__).parent
-    staging_path = base_path / 'staging' / 'datapoints.csv'
-    review_path = base_path / 'review' / 'datapoints_for_review.csv'
+    staging_path = base_path.parent.parent / 'state' / 'staging' / 'datapoints.csv'
+    review_path = base_path.parent.parent / 'state' / 'review' / 'datapoints_for_review.csv'
     artifacts_path = base_path / 'artifacts' / 'final_dps'
     
     try:
@@ -267,7 +267,7 @@ This will:
         try:
             # Complete the draft task as successful
             complete_cmd = [
-                "python", str(base_path.parent.parent / "data_pipeline.py"),
+                sys.executable, str(base_path.parent.parent / "data_pipeline.py"),
                 "complete", args.task_id,
                 "--status", "completed"
             ]
@@ -294,7 +294,7 @@ This will:
             
             # Create the review task using data_pipeline.py
             cmd = [
-                "python", str(base_path.parent.parent / "data_pipeline.py"),
+                sys.executable, str(base_path.parent.parent / "data_pipeline.py"),
                 "create-task",
                 "--type", "review_dp",
                 "--parent", args.task_id,  # The draft task becomes the parent
@@ -308,8 +308,8 @@ This will:
             review_task_id = result_data.get("task_id", "unknown")
             
             print(f"✓ Moved datapoint '{args.task_id}' to review")
-            print(f"  - Added to: review/datapoints_for_review.csv")
-            print(f"  - Removed from: staging/datapoints.csv")
+            print(f"  - Added to: state/review/datapoints_for_review.csv")
+            print(f"  - Removed from: state/staging/datapoints.csv")
             print(f"  - Artifact created: {artifact_path.relative_to(base_path)}")
             print(f"  - Draft task completed: {'Yes' if task_completed else 'Failed'}")
             print(f"  - Review task created: {review_task_id}")
@@ -319,16 +319,16 @@ This will:
             print(f"Error output: {e.stderr}")
             # Still report success for the main operation
             print(f"✓ Moved datapoint '{args.task_id}' to review (but review task creation failed)")
-            print(f"  - Added to: review/datapoints_for_review.csv")
-            print(f"  - Removed from: staging/datapoints.csv")
+            print(f"  - Added to: state/review/datapoints_for_review.csv")
+            print(f"  - Removed from: state/staging/datapoints.csv")
             print(f"  - Artifact created: {artifact_path.relative_to(base_path)}")
             print(f"  - Draft task completed: {'Yes' if task_completed else 'Failed'}")
         except Exception as e:
             print(f"Warning: Unexpected error creating review task: {e}")
             # Still report success for the main operation
             print(f"✓ Moved datapoint '{args.task_id}' to review (but review task creation failed)")
-            print(f"  - Added to: review/datapoints_for_review.csv")
-            print(f"  - Removed from: staging/datapoints.csv")
+            print(f"  - Added to: state/review/datapoints_for_review.csv")
+            print(f"  - Removed from: state/staging/datapoints.csv")
             print(f"  - Artifact created: {artifact_path.relative_to(base_path)}")
             print(f"  - Draft task completed: {'Yes' if task_completed else 'Failed'}")
         

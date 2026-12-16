@@ -6,6 +6,7 @@ Provides agent-friendly commands for managing datapoint generation tasks.
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Optional, Dict, Any
@@ -21,8 +22,8 @@ class DataPipeline:
     """Wrapper for task manager with data generation specific logic."""
     
     def __init__(self):
-        self.state_file = Path(__file__).parent / "state" / "generation_state.json"
-        self.artifacts_dir = Path(__file__).parent / "artifacts"
+        self.state_file = Path(os.environ.get("PIPELINE_STATE_FILE", Path(__file__).parent / "state" / "generation_state.json")).resolve()
+        self.artifacts_dir = Path(os.environ.get("PIPELINE_ARTIFACTS_DIR", Path(__file__).parent / "artifacts")).resolve()
         self.tm = TaskManager(self.state_file)
         
         # Ensure artifact directories exist (no longer need draft_dps)

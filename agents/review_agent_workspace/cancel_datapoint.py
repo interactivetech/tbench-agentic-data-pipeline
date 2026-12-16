@@ -4,7 +4,7 @@ cancel_datapoint.py - Cancel a datapoint that cannot be salvaged after review at
 
 Usage:
     python cancel_datapoint.py \
-        --review-csv review/datapoints_for_review.csv \
+        --review-csv state/review/datapoints_for_review.csv \
         --task-id draft_001_a \
         --reason "Fundamental issue: task is out of scope for terminal_bench" \
         --category scope
@@ -188,7 +188,7 @@ def main():
         epilog=f"""
 Example:
     python cancel_datapoint.py \\
-        --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \\
+        --review-csv state/review/datapoints_for_review.csv \\
         --task-id draft_001_a \\
         --reason "Task requires GUI interaction which is out of scope for terminal_bench" \\
         --category scope \\

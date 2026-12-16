@@ -5,7 +5,7 @@ This pipeline uses a **shared workspace** system where both DP Builder and Revie
 
 1. **Working Directory** (for running Python scripts):
    ```bash
-   cd /Users/danaustin/Documents/Projects/terminal_bench_training/workings/ds/data_generation_pipeline
+   cd /path/to/tbench-agentic-data-pipeline  # repository root
    ```
 
 2. **Shared Workspace** (where you create ALL your files):
@@ -78,7 +78,7 @@ python data_pipeline.py info draft_001_a
 ```
 
 ## create_dp.py
-Creates a new datapoint using the shared workspace (automatically creates staging/datapoints.csv if it doesn't exist):
+Creates a new datapoint using the shared workspace (automatically creates state/staging/datapoints.csv if it doesn't exist):
 
 ```bash
 # Create a new DP from files in shared workspace
@@ -106,7 +106,7 @@ Validates a datapoint in the staging CSV:
 # Validate a staged datapoint (uses staging CSV by default)
 python shared_tools/validate_datapoint.py \
     --task-id draft_001_a \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+    --csv-path state/staging/datapoints.csv \
     --verbose
 
 # Returns:
@@ -120,14 +120,14 @@ Updates specific columns of a datapoint in staging (NOT for additional files):
 ```bash
 # Update a single column
 python shared_tools/patch_dp.py \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+    --csv-path state/staging/datapoints.csv \
     --task-id draft_001_a \
     --column prompt \
     --file shared_workspace/data_points/draft_001_a/prompt.md
 
 # Update multiple columns
 python shared_tools/patch_dp.py \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+    --csv-path state/staging/datapoints.csv \
     --task-id draft_001_a \
     --column tests \
     --file shared_workspace/data_points/draft_001_a/tests.py \
@@ -144,7 +144,7 @@ Manages additional files in the shared workspace:
 # Sync all files from workspace to CSV (most common operation)
 python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+    --csv-path state/staging/datapoints.csv \
     --mode sync
 
 # Update/add a single file
@@ -152,14 +152,14 @@ python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
     --file /tmp/fixed_config.json \
     --name config.json \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv
+    --csv-path state/staging/datapoints.csv
 
 # Remove a file
 python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
     --mode remove \
     --name old_script.py \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv
+    --csv-path state/staging/datapoints.csv
 ```
 
 **Note**: This tool automatically works with the shared workspace at `shared_workspace/data_points/{task_id}/files/`
@@ -173,8 +173,8 @@ python agents/dp_builder_workspace/add_dp_to_review.py --task-id draft_001_a
 ```
 
 This will:
-1. Add the datapoint to review/datapoints_for_review.csv
-2. Remove it from staging/datapoints.csv
+1. Add the datapoint to state/review/datapoints_for_review.csv
+2. Remove it from state/staging/datapoints.csv
 3. Create an artifact in artifacts/final_dps/
 4. **Complete the draft_dp task** (marks it as completed)
 5. **Create a new review_dp task** for the Review Agent to process
@@ -238,7 +238,7 @@ shared_workspace/data_points/{task_id}/
    # Then sync changes back to CSV
    python shared_tools/patch_additional_files.py \
        --task-id draft_001_a \
-       --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+       --csv-path state/staging/datapoints.csv \
        --mode sync
    ```
 
@@ -257,7 +257,7 @@ Follow these steps for each draft datapoint you process:
 ## Step 1: Get Next Draft Task
 First, make sure you're in the correct directory:
 ```bash
-cd /Users/danaustin/Documents/Projects/terminal_bench_training/workings/ds/data_generation_pipeline
+cd /path/to/tbench-agentic-data-pipeline  # repository root
 ```
 
 Then get your next task:
@@ -495,7 +495,7 @@ python agents/dp_builder_workspace/create_dp.py \
 ```
 
 Note: This will:
-- Create the CSV entry in staging/datapoints.csv
+- Create the CSV entry in state/staging/datapoints.csv
 - Keep your files in the shared workspace
 - Automatically sync the additional files from the workspace to the CSV
 
@@ -503,7 +503,7 @@ Note: This will:
 ```bash
 python shared_tools/validate_datapoint.py \
     --task-id draft_001_a \
-    --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+    --csv-path state/staging/datapoints.csv \
     --verbose
 ```
 
@@ -578,12 +578,12 @@ If validation fails:
    # Then sync changes back to CSV
    python shared_tools/patch_additional_files.py \
        --task-id draft_001_a \
-       --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+       --csv-path state/staging/datapoints.csv \
        --mode sync
    
    # OR if you only changed core files (prompt, dockerfile, tests, weights):
    python shared_tools/patch_dp.py \
-       --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+       --csv-path state/staging/datapoints.csv \
        --task-id draft_001_a \
        --column tests \
        --file shared_workspace/data_points/draft_001_a/tests.py
@@ -592,7 +592,7 @@ If validation fails:
    ```bash
    python shared_tools/validate_datapoint.py \
        --task-id draft_001_a \
-       --csv-path agents/dp_builder_workspace/staging/datapoints.csv \
+       --csv-path state/staging/datapoints.csv \
        --verbose
    ```
 4. **Repeat until passing or maximum attempts reached**

@@ -192,27 +192,65 @@ task_manager/                  # Coordination & state management
 
 ## 🚀 Getting Started
 
+This fork supports legacy Terminal-Bench tasks and Harbor-format Terminal-Bench 2.x tasks, including 2.1.
+
+Requirements: Python 3.11+ and Git on Linux/macOS (or WSL). Docker is required only for building and validating datapoint environments, and Claude Code or another coding agent is needed for real generation runs. The pipeline scripts use Python's standard library.
+
 ```bash
-# Clone repository
-git clone https://github.com/Danau5tin/tbench-agentic-data-pipeline.git
+git clone https://github.com/interactivetech/tbench-agentic-data-pipeline.git
 cd tbench-agentic-data-pipeline
-
-# Install dependencies
 uv sync
-
-# Initialize seed tasks
-python init_seed_tasks.py <path_to_terminal_bench_tasks>
-
-# Launch agents with Claude Code
-# Idea Agent:
-"See @agents/idea_agent_workspace/workflow_instructions.md - you are the idea generation agent, go!"
-
-# Builder Agent:
-"See @agents/dp_builder_workspace/workflow_instructions.md - you are the datapoint builder agent, go!"
-
-# Review Agent:
-"See @agents/review_agent_workspace/workflow_instructions.md - you are the quality review agent, go!"
+uv run python -m unittest discover -s tests -v
 ```
+
+### Pull and test Terminal-Bench 2.1: multi-source-data-merger
+
+```bash
+# The smoke test fetches one task from a pinned upstream revision.
+uv run python scripts/smoke_test_tbench21.py
+
+# Also prepare a persistent, separate seed queue for manual experimentation.
+uv run python scripts/smoke_test_tbench21.py --prepare
+export PIPELINE_STATE_FILE=state/tbench21-smoke.json
+uv run python data_pipeline.py status
+```
+
+The pull is a sparse checkout of the instruction, task.toml, environment (including the real JSON, CSV and Parquet input files), and verifier files. It does not check out the solution. The upstream revision is pinned by the script, and the local cache is gitignored. The smoke test uses a temporary state file to verify the importer, idempotency, exclusive claims, parent-child task creation, completion and release. It simulates queue handoffs; it does **not** call an AI agent or execute the original benchmark.
+
+For an existing local checkout, run:
+
+```bash
+uv run python scripts/smoke_test_tbench21.py --task-dir /path/to/tasks/multi-source-data-merger
+```
+
+Optional Docker environment build (Docker daemon required):
+
+```bash
+docker build -t tbench21-merger-smoke .benchmark_cache/terminal-bench-2-1-12b7565679ce/tasks/multi-source-data-merger/environment
+```
+
+The original benchmark is evaluation-only. Keep the imported task, any benchmark-derived outputs and notices out of training corpora. Do not commit the cached inputs or runtime CSV changes. The smoke run intentionally leaves the historical tracked CSV files untouched.
+
+### Import your own seeds
+
+```bash
+# Import all tasks in a directory, or pass a single task directory.
+uv run python init_seed_tasks.py /path/to/tasks
+# Import only one task from a directory:
+uv run python init_seed_tasks.py /path/to/tasks --task multi-source-data-merger
+```
+
+Legacy imports accept task.yaml, Dockerfile and tests/. Harbor imports accept instruction.md, task.toml, environment/Dockerfile (or a configured Docker image), and tests/. The existing task_yaml, dockerfile and test_files keys remain available to agents; Harbor adds instruction, task_toml, docker_image, and an environment file manifest. Binary fixtures remain in the source checkout instead of being embedded in JSON. The importer preserves benchmark notices and skips already-imported task names of the same format. Run initialisation before launching workers.
+
+### Launch the agent workflows manually
+
+For independent, non-benchmark training seeds, initialise a fresh queue (unset PIPELINE_STATE_FILE to use the default). From the repository root, launch individual coding-agent sessions with the following instructions. For an evaluation-only experiment, keep the separate smoke queue and explicitly instruct each agent not to export benchmark material to training data.
+
+- Idea agent: See @agents/idea_agent_workspace/workflow_instructions.md.
+- Builder agent: See @agents/dp_builder_workspace/workflow_instructions.md.
+- Review agent: See @agents/review_agent_workspace/workflow_instructions.md.
+
+The reviewer now defaults to a repository-local, ignored state/reviewed_experiment.csv. The builder and reviewer use fresh, ignored CSVs in state/staging and state/review. The old checked-in staging and review CSV snapshots are preserved but no longer used by default. For a separate experiment, use a fresh clone. Full agent generation and Docker validation require a local agent/Docker setup.
 
 ---
 
@@ -236,3 +274,4 @@ python init_seed_tasks.py <path_to_terminal_bench_tasks>
 ---
 
 **Built with Claude Code** 🤖 - This entire multi-agent system was developed using Claude Code, demonstrating the power of AI agents building infrastructure for other AI agents.
+

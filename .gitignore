@@ -20,4 +20,10 @@ __pychache__/
 *.swo
 *.bak
 *.tmp
-*.orig 
+*.orig
+
+# Local Terminal-Bench evaluation inputs and Python tooling
+.benchmark_cache/
+.venv/
+__pycache__/
+.pytest_cache/

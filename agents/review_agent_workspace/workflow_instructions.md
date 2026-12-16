@@ -5,7 +5,7 @@ This pipeline uses a **shared workspace** system where both DP Builder and Revie
 
 1. **Working Directory** (for running Python scripts):
    ```bash
-   cd /Users/danaustin/Documents/Projects/terminal_bench_training/workings/ds/data_generation_pipeline
+   cd /path/to/tbench-agentic-data-pipeline  # repository root
    ```
 
 2. **Shared Workspace** (where you create ALL your files):
@@ -75,12 +75,12 @@ Read and format a datapoint from the review CSV:
 ```bash
 # Read a specific datapoint by task ID
 python agents/review_agent_workspace/read_datapoint.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --task-id draft_001_a
 
 # Save to file for reference
 python agents/review_agent_workspace/read_datapoint.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --output workings/draft_001_a/datapoint.md
 ```
@@ -91,14 +91,14 @@ Edit specific components of the datapoint (NOT for additional files):
 ```bash
 # Update a single component
 python shared_tools/patch_dp.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --column prompt \
     --file shared_workspace/data_points/draft_001_a/prompt.md
 
 # Update multiple components
 python shared_tools/patch_dp.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --column test_functions \
     --file shared_workspace/data_points/draft_001_a/tests.py \
@@ -115,7 +115,7 @@ Manage additional files in the shared workspace:
 # Most common: Edit files directly in workspace, then sync to CSV
 python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --mode sync
 
 # Add or update a single file
@@ -123,14 +123,14 @@ python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
     --file /tmp/fixed_config.json \
     --name config.json \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv
+    --csv-path state/review/datapoints_for_review.csv
 
 # Remove a file
 python shared_tools/patch_additional_files.py \
     --task-id draft_001_a \
     --mode remove \
     --name problematic_file.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv
+    --csv-path state/review/datapoints_for_review.csv
 ```
 
 **Important**: Files are located at `shared_workspace/data_points/{task_id}/files/`
@@ -141,7 +141,7 @@ Re-validate ONLY after making changes that affect build/test execution:
 ```bash
 python shared_tools/validate_datapoint.py \
     --task-id draft_001_a \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --verbose
 ```
 
@@ -168,7 +168,7 @@ Approve and move to production (automatically completes the task):
 
 ```bash
 python agents/review_agent_workspace/approve_datapoint.py \
-    --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --review-csv state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --category software-engineering \
     --tags "python|debugging|cli" \
@@ -184,7 +184,7 @@ Cancel an unsalvageable datapoint (automatically completes the task):
 
 ```bash
 python agents/review_agent_workspace/cancel_datapoint.py \
-    --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --review-csv state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --reason "Task requires GUI interaction which is not supported" \
     --category scope \
@@ -217,7 +217,7 @@ Read the datapoint using the read_datapoint.py tool:
 
 ```bash
 python agents/review_agent_workspace/read_datapoint.py \
-    --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --csv-path state/review/datapoints_for_review.csv \
     --task-id <task_id_from_step_1>
 ```
 
@@ -248,7 +248,7 @@ If the datapoint meets ALL quality standards:
 3. **Approve with classification:**
    ```bash
    python agents/review_agent_workspace/approve_datapoint.py \
-       --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \
+       --review-csv state/review/datapoints_for_review.csv \
        --task-id draft_001_a \
        --category [chosen-category] \
        --tags "[tag1|tag2|tag3]" \
@@ -270,12 +270,12 @@ If issues are fixable (up to 5 iterations):
    # For additional files changes:
    python shared_tools/patch_additional_files.py \
        --task-id draft_001_a \
-       --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+       --csv-path state/review/datapoints_for_review.csv \
        --mode sync
    
    # For core files (prompt, dockerfile, tests, weights):
    python shared_tools/patch_dp.py \
-       --csv-path agents/dp_builder_workspace/review/datapoints_for_review.csv \
+       --csv-path state/review/datapoints_for_review.csv \
        --task-id draft_001_a \
        --column [prompt|dockerfile|test_functions|test_weights] \
        --file shared_workspace/data_points/draft_001_a/[filename]
@@ -291,7 +291,7 @@ If issues are fixable (up to 5 iterations):
 If fundamentally flawed or after 5 failed iterations:
 ```bash
 python agents/review_agent_workspace/cancel_datapoint.py \
-    --review-csv agents/dp_builder_workspace/review/datapoints_for_review.csv \
+    --review-csv state/review/datapoints_for_review.csv \
     --task-id draft_001_a \
     --reason "Clear 1-2 sentence explanation" \
     --category [scope|unfixable|complexity|quality|other] \

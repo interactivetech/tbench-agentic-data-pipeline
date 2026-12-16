@@ -286,7 +286,7 @@ This will:
     args = parser.parse_args()
     
     # Define staging CSV path
-    staging_path = Path(__file__).parent / 'staging' / 'datapoints.csv'
+    staging_path = Path(__file__).resolve().parents[2] / 'state' / 'staging' / 'datapoints.csv'
     
     try:
         # Ensure staging CSV exists

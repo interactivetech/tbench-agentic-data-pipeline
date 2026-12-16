@@ -50,7 +50,7 @@ Returns a static markdown file with guidelines for refining your brainstormed id
 
 ```bash
 # Call after brainstorming all ideas
-python get_idea_refinement_details.py
+python agents/idea_agent_workspace/get_idea_refinement_details.py
 ```
 
 This tool requires no arguments and returns refinement criteria to help you select the best n ideas from your brainstormed list.
@@ -60,7 +60,7 @@ Returns the parameters for task creation: how many tasks to create (n) and the b
 
 ```bash
 # Call at the beginning of Step 3 to get parameters
-python get_task_parameters.py
+python agents/idea_agent_workspace/get_task_parameters.py
 ```
 
 This tool returns a simple string like:
@@ -72,6 +72,9 @@ Brainstorming multiplier: 3x
 Use these values to determine:
 - How many total ideas to brainstorm (n × multiplier)
 - How many final draft specifications to create (n)
+
+# Evaluation-only smoke runs
+Imported benchmark data is evaluation-only: preserve benchmark notices, do not copy benchmark prompts, tests, fixtures, or solutions into generated datasets, and keep any derived smoke-run material out of training corpora. For Harbor tasks, inspect the instruction and TOML fields and the environment manifest; the local environment_path points to the unmodified build context.
 
 # Workflow
 
@@ -86,7 +89,7 @@ python data_pipeline.py next --task-type seed_dp
 The response includes the complete task with all data needed:
 - `task.id`: The task identifier (e.g., seed_001)
 - `task.type`: Will be "seed_dp"
-- `task.data`: Contains the full datapoint (task_name, task_yaml, dockerfile, tests, etc.)
+- `task.data`: Contains the full datapoint (task_name, task_format, task_yaml (legacy-compatible), instruction and task_toml (Harbor), dockerfile, test_files, environment_files, etc.)
 - `task.status`: Current status
 - Other metadata fields
 
@@ -121,7 +124,7 @@ Analyze the evaluation datapoint to understand:
 ## Step 3: Brainstorm Ideas (n × multiplier)
 First, get the task parameters:
 ```bash
-python get_task_parameters.py
+python agents/idea_agent_workspace/get_task_parameters.py
 ```
 
 Then generate creative task variations that test the same core capabilities in different contexts.
@@ -162,7 +165,7 @@ Idea #[number]:
 
 ## Step 4: Get Refinement Criteria
 ```bash
-python get_idea_refinement_details.py
+python agents/idea_agent_workspace/get_idea_refinement_details.py
 ```
 
 Review the refinement guidelines to understand selection criteria.

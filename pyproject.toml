@@ -1,0 +1,9 @@
+[project]
+name = "tbench-agentic-data-pipeline"
+version = "0.1.0"
+description = "Terminal-Bench seed import and agentic datapoint pipeline"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false
