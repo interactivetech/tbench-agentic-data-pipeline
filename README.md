@@ -242,6 +242,16 @@ uv run python init_seed_tasks.py /path/to/tasks --task multi-source-data-merger
 
 Legacy imports accept task.yaml, Dockerfile and tests/. Harbor imports accept instruction.md, task.toml, environment/Dockerfile (or a configured Docker image), and tests/. The existing task_yaml, dockerfile and test_files keys remain available to agents; Harbor adds instruction, task_toml, docker_image, and an environment file manifest. Binary fixtures remain in the source checkout instead of being embedded in JSON. The importer preserves benchmark notices and skips already-imported task names of the same format. Run initialisation before launching workers.
 
+### Use Claude Code with a self-hosted model
+
+Keep Claude Code as the agent runtime and configure the model gateway locally.
+If your server exposes the Anthropic Messages API, connect directly; otherwise
+use the optional LiteLLM protocol bridge. No custom agent runner is required,
+and no personal URL, key, or model identifier is committed.
+
+See [local Claude Code configuration](docs/local-claude-code.md) for direct
+and OpenAI-compatible gateway setup, connection checks, and role commands.
+
 ### Launch the agent workflows manually
 
 For independent, non-benchmark training seeds, initialise a fresh queue (unset PIPELINE_STATE_FILE to use the default). From the repository root, launch individual coding-agent sessions with the following instructions. For an evaluation-only experiment, keep the separate smoke queue and explicitly instruct each agent not to export benchmark material to training data.
@@ -274,4 +284,5 @@ The reviewer now defaults to a repository-local, ignored state/reviewed_experime
 ---
 
 **Built with Claude Code** 🤖 - This entire multi-agent system was developed using Claude Code, demonstrating the power of AI agents building infrastructure for other AI agents.
+
 

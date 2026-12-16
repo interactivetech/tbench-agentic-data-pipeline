@@ -1,0 +1,11 @@
+# Optional local protocol bridge. No endpoint, model ID, or credential is stored
+# here. Set the environment variables documented in docs/local-claude-code.md.
+model_list:
+  - model_name: local-coding-model
+    litellm_params:
+      model: os.environ/LOCAL_LITELLM_MODEL
+      api_base: os.environ/LOCAL_OPENAI_BASE_URL
+      api_key: os.environ/LOCAL_OPENAI_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

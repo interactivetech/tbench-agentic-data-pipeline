@@ -27,3 +27,10 @@ __pychache__/
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Local Claude Code/gateway credentials and personal settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+config/litellm.local.yaml
