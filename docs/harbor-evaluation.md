@@ -166,8 +166,11 @@ unset ANTHROPIC_API_KEY
 time harbor run -p "artifacts/harbor/$TASK_ID" -a claude-code \
   -m "$ANTHROPIC_MODEL" --skip-model-parsing-and-provider-mapping \
   --base-url "$ANTHROPIC_BASE_URL" --api-key-name ANTHROPIC_AUTH_TOKEN \
+  --agent-setup-timeout-multiplier 3 \
   -k 1 -n 1 --jobs-dir artifacts/harbor-jobs
 ```
+
+The first live solver attempt exceeded Harbor's default 360-second agent setup allowance. The multiplier above permits up to 18 minutes for installing and configuring the in-container Claude Code agent, without increasing the task-solving timeout. If setup still fails, inspect the local trial logs and optionally use `--debug`; do not share logs containing credentials. See the [successful experiment report](experiments/2026-12-16-local-qwen-harbor-smoke.md).
 
 These flags are for Harbor 0.28.0. The exact model ID and Messages root URL
 must work from **inside Docker**. A loopback proxy URL such as 127.0.0.1

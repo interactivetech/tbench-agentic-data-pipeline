@@ -289,3 +289,5 @@ The reviewer now defaults to a repository-local, ignored state/reviewed_experime
 After a successful review, export an approved datapoint to the Terminal-Bench 2.1-style Harbor task format. The optional private Oracle is explicitly supplied and is never copied into the Docker build context. Run independent nop (reward 0) and Oracle (reward 1) baselines before evaluating with Claude Code. The original three agent workflows remain unchanged.
 
 See [Harbor export and evaluation](docs/harbor-evaluation.md) for the pinned Harbor installation, independent smoke test, export, Oracle packaging, baseline validation, and local-model solving commands. All generated outputs and trial logs stay under ignored local paths.
+
+See the [December 16, 2026 local-Qwen end-to-end experiment report](docs/experiments/2026-12-16-local-qwen-harbor-smoke.md) for the successful live generation, nop/Oracle baselines, and independent Claude Code solving trial.
