@@ -10,36 +10,65 @@ Claude Code sends Anthropic Messages API requests. Some self-hosted servers
 OpenAI-compatible API. Try the direct connection first; use the optional
 LiteLLM bridge only if the server does not support the Anthropic protocol.
 
-## 1. Discover the upstream model
+## 1. One-time installation and repository setup
 
-These examples use Bash and environment variables. Install Claude Code using
-its [official instructions](https://code.claude.com/docs/en/setup), and ensure
-`claude --version`, `python --version`, and `docker info` work. Docker is
-needed for the builder/reviewer validation stages, not for connecting Claude Code.
+Already installed and cloned the repo? Skip the installers in step 1; begin in the repository root with `git pull --ff-only`, `uv sync`, and `source .venv/bin/activate`. Then follow steps 2–6.
+
+The commands below use Bash on Linux. Install Git and curl using your Linux distribution's package manager (on Debian/Ubuntu: `sudo apt install git curl`). The optional `jq` command is only needed for the streaming JSON example (`sudo apt install jq` on Debian/Ubuntu).
+
+```bash
+# Install once, if not already installed.
+curl -fsSL https://claude.ai/install.sh | bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+claude --version
+uv --version
+
+# Clone once; in an existing clone, use git pull --ff-only instead.
+git clone https://github.com/interactivetech/tbench-agentic-data-pipeline.git
+cd tbench-agentic-data-pipeline
+uv sync
+source .venv/bin/activate
+python --version
+```
+
+**Always activate `.venv` in each terminal before starting Claude Code.** `uv run python` activates the environment only for that invocation; the agent workflows invoke `python` directly. Seeing `python: command not found` inside Claude Code means the session did not inherit the virtual environment. Alternatively, launch Claude Code through `uv run claude`.
+
+See the official [Claude Code installation guide](https://code.claude.com/docs/en/setup) and [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/). Docker is required for builder/reviewer validation, not for connecting Claude Code; install it using [Docker's Linux installation guide](https://docs.docker.com/engine/install/) if needed and check it with `docker info`.
+
+## 2. Discover your upstream model (each new terminal)
 
 Set the upstream URL to your actual OpenAI-compatible base (ending in `/v1`).
 Enter the API key at the local shell prompt instead of putting it in a command,
 file committed to Git, or agent prompt.
 
 ```bash
-export LOCAL_OPENAI_BASE_URL='https://your-inference-host.example/v1'
+read -r -p 'Upstream OpenAI API base (ending in /v1): ' LOCAL_OPENAI_BASE_URL
+export LOCAL_OPENAI_BASE_URL="${LOCAL_OPENAI_BASE_URL%/}"
 read -r -s -p 'Upstream API key: ' LOCAL_OPENAI_API_KEY
 printf '\n'
 export LOCAL_OPENAI_API_KEY
 
-curl -fsS "${LOCAL_OPENAI_BASE_URL%/}/models" \
-  -H "Authorization: Bearer $LOCAL_OPENAI_API_KEY" |
+# List the real served model IDs. Do not proceed if this request fails.
+MODEL_LIST="$(curl -fsS "$LOCAL_OPENAI_BASE_URL/models" \
+  -H "Authorization: Bearer $LOCAL_OPENAI_API_KEY")"
+printf '%s\n' "$MODEL_LIST" |
   python -c 'import json,sys; print("\n".join(m["id"] for m in json.load(sys.stdin)["data"]))'
 
-# Use the exact ID returned above, not an assumed model name.
-export LOCAL_MODEL_ID='replace-with-model-id'
+# Select the only model automatically, or prompt if there are multiple.
+LOCAL_MODEL_ID="$(printf '%s\n' "$MODEL_LIST" | python -c 'import json,sys; ids=[m["id"] for m in json.load(sys.stdin)["data"]]; print(ids[0] if len(ids)==1 else "")')"
+if [ -z "$LOCAL_MODEL_ID" ]; then
+  read -r -p 'Exact served model ID from the list: ' LOCAL_MODEL_ID
+fi
+export LOCAL_MODEL_ID
+printf 'Selected model: %s\n' "$LOCAL_MODEL_ID"
 ```
 
 Use HTTPS or a private encrypted network/SSH tunnel for a remote inference
 server. Plain HTTP does not encrypt your key, prompts, source code, or outputs.
 Do not use a production credential in the test environment.
 
-## 2. Option A: direct connection (preferred)
+## 3. Option A: direct connection (preferred)
 
 If your server implements Anthropic Messages, remove the trailing `/v1` from
 the OpenAI base URL. Claude Code appends the API path itself.
@@ -55,6 +84,8 @@ export ANTHROPIC_DEFAULT_OPUS_MODEL="$LOCAL_MODEL_ID"
 export ANTHROPIC_DEFAULT_SONNET_MODEL="$LOCAL_MODEL_ID"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="$LOCAL_MODEL_ID"
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+# Avoid inheriting a previous MAX_THINKING_TOKENS=0 override.
+unset MAX_THINKING_TOKENS
 ```
 
 Before launching Claude Code, test a minimal, non-streaming Anthropic Messages
@@ -88,7 +119,7 @@ If the upstream only supports OpenAI Chat Completions, run an Anthropic-to-OpenA
 protocol bridge on the same machine as Claude Code. The repository contains a
 credential-free template at `config/litellm.example.yaml`.
 
-In your proxy terminal (with the upstream variables from step 1):
+In your proxy terminal (with the upstream variables from step 2):
 
 ```bash
 # Provider prefix tells LiteLLM to use the OpenAI-compatible protocol.
@@ -120,6 +151,8 @@ export ANTHROPIC_DEFAULT_OPUS_MODEL="$ANTHROPIC_MODEL"
 export ANTHROPIC_DEFAULT_SONNET_MODEL="$ANTHROPIC_MODEL"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="$ANTHROPIC_MODEL"
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+# Avoid inheriting a previous MAX_THINKING_TOKENS=0 override.
+unset MAX_THINKING_TOKENS
 ```
 
 All three model tiers use the same local model, so background/helper model
@@ -131,61 +164,189 @@ and streaming responses before starting the pipeline.
 See [Claude Code + LiteLLM](https://docs.litellm.ai/docs/proxy/client_setup/claude_code)
 and [LiteLLM OpenAI-compatible providers](https://docs.litellm.ai/docs/providers/openai_compatible).
 
-## 4. Verify Claude Code, then run the existing workflow
+## 4. Verify Claude Code with thinking visible
 
-From the repository root, with either Option A or B configured:
+Choose Option A **or** Option B, not both. From the repository root, with the selected gateway configuration exported in this terminal:
 
 ```bash
-claude --model "$ANTHROPIC_MODEL"
+source .venv/bin/activate
+printf 'Selected Claude Code model: %s\n' "$ANTHROPIC_MODEL"
+claude --model "$ANTHROPIC_MODEL" --verbose --permission-mode default \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}'
 ```
 
-Ask Claude Code to read `README.md` and report the first heading. Verify that
-it actually calls its file-reading tool and that your inference server (or
-proxy) records the request. If it only produces text without tool calls,
-resolve the model/tool-parser issue first. Keep normal Claude Code permission
-prompts enabled; agents execute code locally and may use Docker.
+Do not leave the model ID as a placeholder such as `YOUR_MODEL_ID`. For a proxy, the selected model is the proxy alias (`local-coding-model`), not the raw upstream ID.
 
-For a Terminal-Bench 2.1 smoke experiment (evaluation only):
+Press **Ctrl+O** during a session to expand the transcript. `--verbose` exposes detailed activity and `showThinkingSummaries` requests visible thinking summaries. `alwaysThinkingEnabled` allows extended thinking on supported models. These settings cannot force an upstream model to expose reasoning: your local model must be reasoning-capable, and your server or gateway must translate reasoning into Anthropic `thinking` blocks / `thinking_delta` events. An OpenAI `reasoning_content` field alone is not sufficient. See the [Claude Code settings reference](https://code.claude.com/docs/en/settings-reference) and [interactive mode](https://code.claude.com/docs/en/interactive-mode).
+
+Ask Claude Code to read `README.md` and report the first heading. Verify that it actually calls its file-reading tool and that your inference server (or proxy) records the request. If it only produces text without tool calls, resolve the model/tool-parser issue first. Keep normal Claude Code permission prompts enabled; agents execute code locally and may use Docker. Exit this verification session before running the shell commands below.
+
+### Optional: stream the reasoning fields in a terminal
+
+To inspect the live JSON events with a harmless prompt before running the pipeline:
+
+```bash
+claude -p --model "$ANTHROPIC_MODEL" --verbose \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}' \
+  --output-format stream-json --include-partial-messages \
+  'Explain in two sentences how a task queue works.'
+```
+
+To render just thinking and text deltas, use `jq`:
+
+```bash
+claude -p --model "$ANTHROPIC_MODEL" --verbose \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}' \
+  --output-format stream-json --include-partial-messages \
+  'Explain in two sentences how a task queue works.' |
+  jq --unbuffered -jr 'select(.type == "stream_event" and .event.type == "content_block_delta") | .event.delta.thinking // .event.delta.text // empty'
+```
+
+Print mode is noninteractive and filtered output may hide tool permissions or error messages. Use the full, interactive Claude Code mode below for the actual pipeline. If the filtered output contains only normal text, inspect the unfiltered events and your inference server. See the [CLI reference](https://code.claude.com/docs/en/cli-reference).
+
+## 5. Prepare the task queue (evaluation-only)
+
+Exit the verification session first, and initialize the pinned Terminal-Bench 2.1 seed. This smoke test does not call the model or run Docker:
 
 ```bash
 uv sync
+source .venv/bin/activate
 uv run python scripts/smoke_test_tbench21.py --prepare
 export PIPELINE_STATE_FILE="$PWD/state/tbench21-smoke.json"
+python data_pipeline.py status
 ```
 
-Run one session at a time initially. Launch each session from the repository
-root, in a terminal with the gateway variables and the same
-`PIPELINE_STATE_FILE` exported:
+A fresh queue should show one pending `seed_dp` task. Running `--prepare` again is idempotent; it does not reset completed or in-progress tasks. The JSON output is the Python task manager's state summary, not model output.
+
+## 6. Run the existing agents with thinking enabled
+
+Run one session at a time initially. For each session, start in the repository root, activate `.venv`, and ensure your gateway variables and the **same** `PIPELINE_STATE_FILE` are exported. Complete the idea stage, then the builder stage, then the review stage. Exit the finished session and check queue status before launching the next role. If `docker info` fails, resolve that before launching the builder. Press Ctrl+O in any session to inspect thinking and tool activity.
 
 ```bash
 # Idea agent (generates draft specifications and tasks).
-claude --model "$ANTHROPIC_MODEL" \
-  'Follow @agents/idea_agent_workspace/workflow_instructions.md. Process the available seed tasks for an evaluation-only smoke run; do not export benchmark material to training data.'
+claude --model "$ANTHROPIC_MODEL" --verbose --permission-mode default \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}' \
+  'Follow @agents/idea_agent_workspace/workflow_instructions.md. Process only pending seed tasks for an evaluation-only smoke run. Use the existing pipeline CLI and create draft specifications only; do not edit tracked pipeline source, workflow instructions, or repository configuration. If next returns no tasks, stop and report rather than claiming an in-progress task. Do not export benchmark material to training data.'
 
-# Builder agent (builds and validates the draft tasks).
-claude --model "$ANTHROPIC_MODEL" \
-  'Follow @agents/dp_builder_workspace/workflow_instructions.md. Process the available draft tasks for an evaluation-only smoke run; keep outputs local.'
+# Builder agent (builds and validates the draft tasks; Docker required).
+docker info
+claude --model "$ANTHROPIC_MODEL" --verbose --permission-mode default \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}' \
+  'Follow @agents/dp_builder_workspace/workflow_instructions.md. Process only pending draft tasks for an evaluation-only smoke run. Use the existing pipeline scripts; write generated datapoint files and runtime outputs only, not tracked pipeline code or workflow instructions. If next returns no tasks, stop and report. Keep outputs local.'
 
 # Review agent (reviews drafts and approves/rejects them).
-claude --model "$ANTHROPIC_MODEL" \
-  'Follow @agents/review_agent_workspace/workflow_instructions.md. Process the available review tasks for an evaluation-only smoke run; keep outputs local and out of training corpora.'
+claude --model "$ANTHROPIC_MODEL" --verbose --permission-mode default \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}' \
+  'Follow @agents/review_agent_workspace/workflow_instructions.md. Process only pending review tasks for an evaluation-only smoke run. Review and edit generated datapoints only; use existing scripts without editing tracked source or workflow instructions. If next returns no tasks, stop and report. Keep outputs local and out of training corpora.'
 ```
 
-Monitor the original task manager with:
+Monitor the original task manager from another terminal (in the same repository root):
 
 ```bash
+export PIPELINE_STATE_FILE="$PWD/state/tbench21-smoke.json"
 uv run python data_pipeline.py status
+uv run python data_pipeline.py list --type seed_dp
+uv run python data_pipeline.py list --type draft_dp
+uv run python data_pipeline.py list --type review_dp
 ```
+
+## 7. Future sessions and rerunning a task
+
+To return to the existing run, pull any updates, activate the virtual environment, reapply the endpoint/model variables from steps 2–3 (unless already exported), and use the existing queue:
+
+```bash
+git pull --ff-only
+uv sync
+source .venv/bin/activate
+export PIPELINE_STATE_FILE="$PWD/state/tbench21-smoke.json"
+python data_pipeline.py status
+```
+
+Use the appropriate stage command from step 6. If Claude Code stopped with a task marked `in_progress`, inspect it before restarting. Resume the Claude Code session when appropriate (the first command resumes the most recent session in this directory; use `--resume` followed by a specific session ID if multiple sessions exist), or only release the claim if the original agent is stopped and you have checked for partial work (to avoid duplicate drafts/artifacts):
+
+```bash
+claude --continue --model "$ANTHROPIC_MODEL" --verbose \
+  --settings '{"alwaysThinkingEnabled":true,"showThinkingSummaries":true}'
+```
+
+```bash
+python data_pipeline.py list --status in_progress
+# Inspect the actual task ID shown above before releasing anything.
+# python data_pipeline.py info <task-id>
+# python data_pipeline.py release <task-id>
+```
+
+### Safely reset after an interrupted or unexpected agent run
+
+If a previous agent claimed a task and stopped, `next` can return `no_tasks` even though the status shows `in_progress`. The original CLI uses a shared role-based agent ID, so seeing `seed_dp_agent` is not proof that the current session owns that claim. Do not edit the lock or task-manager source to bypass it. Normal tool permissions and prompt restrictions are not a complete sandbox; review proposed edits and commands, and reject changes to tracked pipeline source during a smoke run.
+
+1. Stop all Claude Code sessions working on this checkout before changing the queue. Reading files (`ls`, `grep`, `cat`) does not modify them. Inspect actual tracked edits:
+
+```bash
+git status --short
+git diff
+git diff --cached
+```
+
+2. **Recommended clean reset:** make a separate fresh clone, leaving the old experiment intact. From the old repository root:
+
+```bash
+cd ..
+CLEAN_DIR="tbench-agentic-data-pipeline-clean-$(date +%Y%m%d-%H%M%S)"
+git clone https://github.com/interactivetech/tbench-agentic-data-pipeline.git "$CLEAN_DIR"
+cd "$CLEAN_DIR"
+uv sync
+source .venv/bin/activate
+uv run python scripts/smoke_test_tbench21.py --prepare
+export PIPELINE_STATE_FILE="$PWD/state/tbench21-smoke.json"
+python data_pipeline.py status
+```
+
+The old checkout and all its outputs are preserved. Reapply the endpoint variables if using a new terminal, then start the appropriate stage in step 6. This will create a fresh seed ID and leave one pending seed task.
+
+3. **Alternative, update and reset the existing checkout without deleting work:** only if no agents are running. Preserve uncommitted tracked and untracked files in a local stash, and only fast-forward to the fork's latest commit:
+
+```bash
+git status --short
+git stash push -u -m 'Before local agent experiment reset' && git pull --ff-only
+```
+
+If the pull fails or local commits differ from the fork, stop and use the separate clone approach above. Stashing/pulling does not reset ignored runtime state. To start a fresh queue, move the old state and generated outputs into a backup directory outside the checkout (leaving `.venv` and `.benchmark_cache` in place):
+
+```bash
+backup_dir="$(mktemp -d ../tbench-run-backup.XXXXXXXX)"
+for path in state shared_workspace/data_points artifacts agents/dp_builder_workspace/artifacts agents/idea_agent_workspace/workings agents/dp_builder_workspace/drafts; do
+  if [ -e "$path" ]; then
+    mkdir -p "$backup_dir/$(dirname "$path")" && mv -- "$path" "$backup_dir/$path" || break
+  fi
+done
+printf 'Previous runtime files preserved in: %s\n' "$backup_dir"
+```
+
+Check that the move succeeded before continuing. Then initialize fresh state:
+
+```bash
+uv sync
+source .venv/bin/activate
+uv run python scripts/smoke_test_tbench21.py --prepare
+export PIPELINE_STATE_FILE="$PWD/state/tbench21-smoke.json"
+python data_pipeline.py status
+```
+
+Do not use `git clean -fdx` or delete the live queue: ignored state, generated files, virtual environments and credentials could be lost. Keep the stash and backup until you have verified the new run. If you only need to resume rather than reset, retain the original queue and resume the original Claude Code session as described above.
 
 The normal Claude Code runtime, task manager, tool scripts, Docker validation
 and agent role instructions stay in place. The model serving endpoint receives
 the inference requests but does not execute the pipeline's local tools.
-Keep credentials in your local shell or an ignored local configuration file.
+Keep credentials in your local shell or an ignored local configuration file. Avoid asking agents to print environment variables or inspect local authentication files.
 Do not commit real keys, local settings, benchmark cache, or generated
 experiment outputs.
 
 ## Troubleshooting
 
+- **`python: command not found` inside Claude Code:** exit Claude Code, activate `source .venv/bin/activate` from the repository root, and relaunch it.
+- **No thinking text:** use Ctrl+O and the unfiltered streaming example above. If the API sends no Anthropic thinking blocks, verify the Qwen reasoning parser and gateway translation; changing the UI setting cannot synthesize missing reasoning.
+- **Git partial clone error:** update the fork with `git pull --ff-only` and rerun the smoke test. The downloader repairs the existing cache.
 - **Model not found:** check the exact served model ID (or the proxy alias).
   Avoid switching to a built-in Claude model name unless the gateway maps it.
 - **404/405 for Messages:** try Option B, or enable the upstream Anthropic API.

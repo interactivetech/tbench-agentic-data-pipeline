@@ -249,8 +249,7 @@ If your server exposes the Anthropic Messages API, connect directly; otherwise
 use the optional LiteLLM protocol bridge. No custom agent runner is required,
 and no personal URL, key, or model identifier is committed.
 
-See [local Claude Code configuration](docs/local-claude-code.md) for direct
-and OpenAI-compatible gateway setup, connection checks, and role commands.
+See [local Claude Code configuration and thinking-enabled runbook](docs/local-claude-code.md) for installation, direct or OpenAI-compatible gateway setup, model discovery, virtual-environment activation, smoke-test preparation, role commands, live reasoning display, safe reset after an interrupted agent, and repeat runs.
 
 ### Launch the agent workflows manually
 
