@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -138,12 +139,64 @@ def claude_environment(environ=None, path=None):
     return env
 
 
+def check_saved_stream(env=None, timeout=60):
+    """Check that Anthropic streaming sends both a message start and stop."""
+    env = claude_environment() if env is None else env
+    endpoint = env.get("ANTHROPIC_BASE_URL")
+    model = env.get("ANTHROPIC_MODEL")
+    if not endpoint or not model:
+        raise ValueError("Configure the gateway before checking streaming")
+    _, api = gateway_urls(endpoint)
+    headers = {"Accept": "text/event-stream", "Content-Type": "application/json",
+               "anthropic-version": "2023-06-01"}
+    if token := env.get("ANTHROPIC_AUTH_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
+    elif token := env.get("ANTHROPIC_API_KEY"):
+        headers["x-api-key"] = token
+    else:
+        raise ValueError("Configure a gateway API key before checking streaming")
+
+    payload = {"model": model, "max_tokens": 32, "stream": True,
+               "messages": [{"role": "user", "content": "Reply with OK."}]}
+    request = Request(api + "/messages", headers=headers, data=json.dumps(payload).encode())
+    begin = time.monotonic()
+    first_event = None
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
+            if response.headers.get_content_type() != "text/event-stream":
+                raise ValueError("The gateway did not return an Anthropic event stream")
+            for line in response:
+                elapsed = time.monotonic() - begin
+                if elapsed > timeout:
+                    raise TimeoutError
+                if line.strip() == b"event: message_start":
+                    first_event = elapsed
+                if first_event is not None and line.strip() == b"event: message_stop":
+                    return model, first_event, elapsed
+    except HTTPError as exc:
+        raise ValueError(f"Messages stream returned HTTP {exc.code}") from None
+    except (URLError, TimeoutError):
+        phase = "before message_start" if first_event is None else "before message_stop"
+        raise ValueError(f"Messages stream stopped responding {phase}") from None
+    raise ValueError("Messages stream closed before completing a message")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("endpoint", help="Inference server URL, with or without /v1")
+    parser.add_argument("endpoint", nargs="?", help="Inference server URL, with or without /v1")
+    parser.add_argument("--check-stream", action="store_true",
+                        help="Probe the saved gateway without changing it or starting Claude")
     parser.add_argument("--model", help="Exact served model ID when the server offers multiple models")
     args = parser.parse_args()
+    if args.check_stream and (args.endpoint or args.model):
+        parser.error("--check-stream uses the saved endpoint and model")
+    if not args.check_stream and not args.endpoint:
+        parser.error("provide an endpoint or use --check-stream")
     try:
+        if args.check_stream:
+            model, first, total = check_saved_stream()
+            print(f"{model}: Messages stream started in {first:.1f}s and completed in {total:.1f}s.")
+            return
         key = getpass.getpass("Endpoint API key: ").strip()
         if not key or any(not 33 <= ord(char) <= 126 for char in key):
             raise ValueError("Enter a nonempty API key without spaces or control characters")

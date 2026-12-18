@@ -1,4 +1,5 @@
 import stat
+from email.message import Message
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,24 @@ class GatewayConfigTests(unittest.TestCase):
             path.chmod(0o644)
             with self.assertRaisesRegex(ValueError, "private regular file"):
                 gateway.claude_environment({}, path)
+
+    def test_saved_stream_requires_message_stop(self):
+        env = {"ANTHROPIC_BASE_URL": "https://gateway.invalid",
+               "ANTHROPIC_AUTH_TOKEN": "test-key", "ANTHROPIC_MODEL": "served-model"}
+        headers = Message()
+        headers["Content-Type"] = "text/event-stream"
+        with patch.object(gateway, "build_opener") as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.headers = headers
+            response.__iter__.side_effect = lambda: iter([
+                b"event: message_start\n", b"event: message_stop\n",
+            ])
+            model, first, total = gateway.check_saved_stream(env)
+            self.assertEqual(model, "served-model")
+            self.assertLessEqual(first, total)
+            response.__iter__.side_effect = lambda: iter([b"event: message_start\n"])
+            with self.assertRaisesRegex(ValueError, "closed before completing"):
+                gateway.check_saved_stream(env)
 
     def test_multiple_models_require_explicit_selection(self):
         with patch.object(gateway, "request_json", return_value={

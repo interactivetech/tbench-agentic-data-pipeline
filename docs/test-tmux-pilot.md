@@ -27,8 +27,16 @@ enter the key at the hidden prompt. Workers load the file automatically.
 uv run python scripts/configure_gateway.py http://your-inference-host:8001/v1
 ```
 
-Optional read-only Claude Code check before claiming any seeds. This uses the
-same reasoning settings and streaming flags as the workers.
+Check that the gateway delivers a complete Anthropic event stream before
+running a Claude worker. This probe uses the saved credentials and makes a
+short request without claiming a seed.
+
+```bash
+uv run python scripts/configure_gateway.py --check-stream
+```
+
+Optional read-only Claude Code check. This uses the worker reasoning settings,
+but limits the output budget and disables retries for the diagnostic request.
 
 ```bash
 uv run python - <<'PY'
@@ -43,6 +51,8 @@ if not os.path.isfile("README.md"):
     raise SystemExit("Run this from the experiment worktree")
 env = claude_environment()
 env.pop("CLAUDECODE", None)
+env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "1024"
+env["CLAUDE_CODE_MAX_RETRIES"] = "0"
 try:
     result = subprocess.run([
         "claude", "--print", "--model", env["ANTHROPIC_MODEL"],
@@ -57,10 +67,14 @@ raise SystemExit(result.returncode)
 PY
 ```
 
-Look for the file read and final answer. If the gateway returns reasoning,
-look for `thinking` or `thinking_delta` events. The last live probe timed out
-without those events. If this check stalls, diagnose the stream before
-starting workers.
+Look for a `Read` tool call and a final result. The initial `system/init` and
+`requesting` events show Claude Code startup. Claude Code may log
+`unrecognized_model` for a custom model ID even when the gateway recognizes
+it. If the API stream check succeeds but the Claude Code check stalls, the
+remaining problem is with the larger Claude request or its tool interaction.
+If the Claude Code check succeeds and the gateway returns reasoning, look for
+`thinking` or `thinking_delta` events. Resolve a failed check before starting
+workers.
 
 ## 3. Start one stage at a time
 
