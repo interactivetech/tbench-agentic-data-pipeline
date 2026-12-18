@@ -26,6 +26,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from shared_tools.pipeline_lock import serialize_updates
+
 
 def ensure_staging_csv(staging_path: Path) -> None:
     """Ensure the staging CSV exists with proper headers."""
@@ -146,6 +149,7 @@ def copy_additional_files(source_dir: Path, workspace_path: Path) -> int:
     return file_count
 
 
+@serialize_updates
 def create_datapoint(
     task_id: str,
     prompt_file: Path,
@@ -157,6 +161,10 @@ def create_datapoint(
     additional_files_dir: Optional[Path] = None
 ) -> None:
     """Create a new datapoint using shared workspace structure."""
+    ensure_staging_csv(staging_path)
+    if task_exists_in_staging(staging_path, task_id):
+        raise ValueError(f"Task '{task_id}' already exists in staging; use patch_dp.py")
+
     # Read and validate all files first
     prompt = read_file_content(prompt_file, "Prompt")
     dockerfile = read_file_content(dockerfile_file, "Dockerfile")
@@ -289,15 +297,6 @@ This will:
     staging_path = Path(__file__).resolve().parents[2] / 'state' / 'staging' / 'datapoints.csv'
     
     try:
-        # Ensure staging CSV exists
-        ensure_staging_csv(staging_path)
-        
-        # Check if task already exists
-        if task_exists_in_staging(staging_path, args.task_id):
-            print(f"Error: Task '{args.task_id}' already exists in staging", file=sys.stderr)
-            print("Use patch_dp.py to update existing datapoints", file=sys.stderr)
-            sys.exit(1)
-        
         # Create the datapoint
         create_datapoint(
             args.task_id,

@@ -43,6 +43,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple, Any, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shared_tools.pipeline_lock import serialize_updates
+
 
 def read_csv_data(csv_path: Path) -> Tuple[List[Dict[str, str]], List[str]]:
     """Read all data from CSV file."""
@@ -189,6 +192,7 @@ def replace_all_files_in_workspace(workspace_path: Path, source_dir: Path) -> Di
     return additional_files
 
 
+@serialize_updates
 def patch_additional_files(
     task_id: str,
     mode: str,

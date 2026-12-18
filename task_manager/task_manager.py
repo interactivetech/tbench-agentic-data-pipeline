@@ -27,7 +27,7 @@ class TaskStatus(Enum):
 class TaskManager:
     """Generic task manager with file-based persistence and locking."""
     
-    def __init__(self, state_file: Path, lock_timeout: int = 5, task_timeout_hours: int = 24):
+    def __init__(self, state_file: Path, lock_timeout: int = 5, task_timeout_hours: Optional[int] = 24):
         """
         Initialize the task manager.
         
@@ -191,7 +191,7 @@ class TaskManager:
             state = self._load_state()
             
             # Check for timeouts first
-            released = self._check_timeouts(state)
+            released = self._check_timeouts(state) if self.task_timeout_hours is not None else []
             if released:
                 self._save_state(state)
             
@@ -266,6 +266,32 @@ class TaskManager:
         finally:
             self._release_lock(lock_handle)
     
+    def submit_for_review(self, draft_id: str, worker_id: str, data: Dict[str, Any]) -> str:
+        """Complete a managed draft and enqueue exactly one review in the same write."""
+        lock_handle = self._acquire_lock()
+        try:
+            state = self._load_state()
+            tasks = state["tasks"]
+            draft = tasks[draft_id]
+            for task_id, task in tasks.items():
+                if (task["type"] == "review_dp" and task["parent_id"] == draft_id
+                        and draft.get("status") == TaskStatus.COMPLETED.value):
+                    return task_id
+            if (draft["type"] != "draft_dp" or draft["locked_by"] != worker_id
+                    or draft["status"] != TaskStatus.IN_PROGRESS.value):
+                raise ValueError("Draft is not owned by this worker")
+            now = datetime.now().isoformat()
+            task_id = f"review_dp_{uuid.uuid4().hex[:8]}"
+            tasks[task_id] = dict(type="review_dp", status=TaskStatus.PENDING.value,
+                                  parent_id=draft_id, locked_by=None, locked_at=None,
+                                  completed_at=None, created_at=now, data=data)
+            draft.update(status=TaskStatus.COMPLETED.value, completed_at=now,
+                         locked_by=None, locked_at=None)
+            self._save_state(state)
+            return task_id
+        finally:
+            self._release_lock(lock_handle)
+
     def release_task(self, task_id: str, agent_id: str) -> bool:
         """
         Release a task back to pending status.

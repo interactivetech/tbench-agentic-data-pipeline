@@ -24,7 +24,8 @@ class DataPipeline:
     def __init__(self):
         self.state_file = Path(os.environ.get("PIPELINE_STATE_FILE", Path(__file__).parent / "state" / "generation_state.json")).resolve()
         self.artifacts_dir = Path(os.environ.get("PIPELINE_ARTIFACTS_DIR", Path(__file__).parent / "artifacts")).resolve()
-        self.tm = TaskManager(self.state_file)
+        self.worker_id = os.environ.get("PIPELINE_WORKER_ID")
+        self.tm = TaskManager(self.state_file, task_timeout_hours=None if self.worker_id else 24)
         
         # Ensure artifact directories exist (no longer need draft_dps)
         for subdir in ["seed_dps", "final_dps"]:
@@ -49,7 +50,7 @@ class DataPipeline:
     def cmd_next(self, task_type: Optional[str] = None) -> Dict[str, Any]:
         """Get next available task."""
         # Use a default agent_id based on task type
-        agent_id = f"{task_type}_agent" if task_type else "default_agent"
+        agent_id = self.worker_id or (f"{task_type}_agent" if task_type else "default_agent")
         task_types = [task_type] if task_type else None
         task = self.tm.get_next_task(agent_id, task_types)
         
@@ -83,8 +84,11 @@ class DataPipeline:
             return {"status": "error", "message": f"Task {task_id} not found"}
         
         # Use the same agent_id that locked the task
-        agent_id = task.get("locked_by", "unknown")
+        agent_id = self.worker_id or task.get("locked_by", "unknown")
         
+        if self.worker_id and task.get("locked_by") != self.worker_id:
+            return {"status": "error", "message": "Task is not owned by this worker"}
+
         # Save artifact if provided
         result_data = {}
         if artifact_file and Path(artifact_file).exists():
@@ -113,7 +117,7 @@ class DataPipeline:
         if not task:
             return {"status": "error", "message": f"Task {task_id} not found"}
         
-        agent_id = task.get("locked_by", "unknown")
+        agent_id = self.worker_id or task.get("locked_by", "unknown")
         success = self.tm.release_task(task_id, agent_id)
         
         if success:
@@ -388,6 +392,8 @@ def main():
         
         # Output result as JSON
         print(json.dumps(result, indent=2))
+        if pipeline.worker_id and result.get("status") == "error":
+            sys.exit(1)
         
     except Exception as e:
         error_result = {"status": "error", "message": str(e)}

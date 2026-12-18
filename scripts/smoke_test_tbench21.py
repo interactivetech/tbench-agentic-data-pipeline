@@ -27,7 +27,7 @@ def git(cache, *args):
     return subprocess.check_output(["git", "-C", str(cache), *args], text=True).strip()
 
 
-def pull_task(cache=CACHE):
+def pull_tasks(cache, names):
     """Sparse checkout at a pinned commit; omit the oracle solution."""
     cache = Path(cache)
     cache.mkdir(parents=True, exist_ok=True)
@@ -46,9 +46,9 @@ def pull_task(cache=CACHE):
     git(cache, "config", "--local", "remote.origin.promisor", "true")
     git(cache, "config", "--local", "remote.origin.partialclonefilter", "blob:none")
     git(cache, "sparse-checkout", "init", "--no-cone")
-    git(cache, "sparse-checkout", "set", "--no-cone",
-        f"/{TASK_REL}/instruction.md", f"/{TASK_REL}/task.toml",
-        f"/{TASK_REL}/environment/", f"/{TASK_REL}/tests/")
+    paths = [f"/tasks/{name}/{item}" for name in names
+             for item in ("instruction.md", "task.toml", "environment/", "tests/")]
+    git(cache, "sparse-checkout", "set", "--no-cone", *paths)
     # Avoid re-fetching on subsequent runs when the pinned commit is cached.
     if subprocess.run(["git", "-C", str(cache), "cat-file", "-e", REVISION + "^{commit}"],
                       env=dict(os.environ, GIT_NO_LAZY_FETCH="1"),
@@ -57,7 +57,11 @@ def pull_task(cache=CACHE):
     git(cache, "checkout", "--detach", REVISION)
     if git(cache, "rev-parse", "HEAD") != REVISION:
         raise ValueError("Incorrect benchmark revision")
-    return cache / TASK_REL
+    return cache / "tasks"
+
+
+def pull_task(cache=CACHE):
+    return pull_tasks(cache, (TASK,)) / TASK
 
 
 def require(condition, message):

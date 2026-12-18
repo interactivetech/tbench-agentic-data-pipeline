@@ -365,3 +365,50 @@ experiment outputs.
 - **Privacy:** disabling nonessential Claude Code traffic reduces background
   connections, but does not guarantee that all tools are offline. Use normal
   network controls if you require that.
+
+## Run the four-seed tmux pilot
+
+Use the experiment worktree for this pilot. It has its own benchmark checkout,
+queue, CSVs, and generated files. Configure the local Claude Code gateway as
+above before starting the first stage. Install tmux and start Docker before
+Build and Review.
+
+```bash
+uv run python scripts/tmux_pipeline.py prepare
+uv run python scripts/tmux_pipeline.py start idea --workers 2
+uv run python scripts/tmux_pipeline.py status
+
+# Start each stage separately after the preceding stage has drained.
+uv run python scripts/tmux_pipeline.py start build --workers 2
+uv run python scripts/tmux_pipeline.py status
+uv run python scripts/tmux_pipeline.py start review --workers 2
+uv run python scripts/tmux_pipeline.py status
+```
+
+Preparation imports four pinned Terminal-Bench 2.1 seeds into
+`state/tmux-pilot/queue.json`. Repeating preparation preserves task progress.
+The pilot uses one queue per worktree. Use another experiment worktree for a
+fresh run instead of mixing two runs in the same staging and review CSVs.
+
+The launcher prints the tmux attach command. Each stage gets its own window
+with one pane per worker. Detach with **Ctrl+B, D**. Workers use Claude Code
+print mode and the pane shows its streamed events. Worker metadata and pane
+transcripts are under `state/tmux-pilot/workers/`. Status includes task
+counts and process exit codes. A process can exit successfully while tasks
+remain, so check both before starting the next stage.
+
+If a worker exits with a claim, inspect its transcript and run
+`uv run python scripts/tmux_pipeline.py recover`. This releases claims
+belonging to exited workers. Start the same stage again to continue. For an
+interrupted Idea worker, inspect any drafts it already created before retrying
+the seed. Existing draft-to-review handoffs can be retried by draft ID.
+
+All stages should use the same exported gateway settings. The private tmux
+server inherits them when it starts. To change the gateway between stages,
+close the pilot tmux server after its workers have exited, then start the next
+stage from the shell with the new settings. Worker logs survive the server.
+
+The worker launcher grants the repository workflow helpers used by each role
+and keeps the benchmark data and outputs local for evaluation. If Claude
+reports a denied tool or a gateway failure, inspect its pane log before
+restarting. Do not export the pilot outputs to training data.

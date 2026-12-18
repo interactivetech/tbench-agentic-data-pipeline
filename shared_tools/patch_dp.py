@@ -30,6 +30,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple, Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from shared_tools.pipeline_lock import serialize_updates
+
 
 VALID_COLUMNS = ['prompt', 'dockerfile', 'test_functions', 'test_weights', 'difficulty']
 
@@ -107,6 +110,7 @@ def validate_column_content(column: str, content: str, file_path: Path = None) -
     return content
 
 
+@serialize_updates
 def patch_datapoint(
     task_id: str,
     updates: List[Tuple[str, Path]],

@@ -21,6 +21,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from shared_tools.pipeline_lock import finish_managed_review, managed_review, serialize_updates
+from task_manager.task_manager import TaskStatus
+
 
 # Valid cancellation categories
 CANCELLATION_CATEGORIES = [
@@ -75,6 +79,7 @@ def create_cancellation_artifact(
     return artifact
 
 
+@serialize_updates
 def cancel_datapoint(
     task_id: str,
     review_csv_path: Path,
@@ -94,6 +99,15 @@ def cancel_datapoint(
     
     Returns the path to the cancellation artifact file.
     """
+    managed = managed_review(task_id, review_task_id, TaskStatus.CANCELLED)
+    if managed:
+        root = Path(__file__).resolve().parents[2]
+        review_csv_path = root / "state" / "review" / "datapoints_for_review.csv"
+        cancellation_dir = review_csv_path.parent / "cancelled"
+        approved = root / "state" / "reviewed_experiment.csv"
+        if approved.exists() and any(row["task_id"] == task_id for row in read_csv_data(approved)[0]):
+            raise ValueError("This draft already has an approval decision")
+
     # Validate category
     if category not in CANCELLATION_CATEGORIES:
         raise ValueError(f"Invalid category '{category}'. Valid categories: {', '.join(CANCELLATION_CATEGORIES)}")
@@ -105,7 +119,7 @@ def cancel_datapoint(
     review_index, datapoint = find_task_row(review_rows, task_id)
     
     # Check if already processed (using reviewed_at field)
-    if datapoint.get('reviewed_at'):
+    if datapoint.get('reviewed_at') and not managed:
         raise ValueError(f"Task '{task_id}' has already been reviewed at {datapoint['reviewed_at']}")
     
     # Create cancellation artifact
@@ -118,8 +132,12 @@ def cancel_datapoint(
     cancellation_dir.mkdir(parents=True, exist_ok=True)
     artifact_path = cancellation_dir / f"{task_id}_cancellation.json"
     
-    with open(artifact_path, 'w') as f:
-        json.dump(cancellation_artifact, f, indent=2)
+    if managed and managed[2]:
+        return artifact_path
+    if not managed or not artifact_path.exists():
+        temp_path = artifact_path.with_suffix(".tmp")
+        temp_path.write_text(json.dumps(cancellation_artifact, indent=2))
+        temp_path.replace(artifact_path)
     
     print(f"✓ Created cancellation artifact: {artifact_path}")
     
@@ -153,6 +171,10 @@ def cancel_datapoint(
     print(f"  - Review attempts: {attempts}")
     print(f"  - Marked as reviewed in: {review_csv_path}")
     
+    if managed:
+        finish_managed_review(managed, review_task_id, TaskStatus.CANCELLED, artifact_path)
+        return artifact_path
+
     # Complete the task in data_pipeline if requested
     if complete_task:
         try:
@@ -166,7 +188,7 @@ def cancel_datapoint(
             cmd = [
                 'python', str(data_pipeline_path),
                 'complete', task_to_complete,
-                '--status', 'cancelled',
+                '--status', 'rejected',
                 '--artifact', str(artifact_path)
             ]
             

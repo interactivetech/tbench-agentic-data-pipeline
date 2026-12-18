@@ -20,9 +20,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-# Add parent directories to path to import shared_tools
-script_dir = Path(__file__).parent
-sys.path.insert(0, str(script_dir.parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from shared_tools.pipeline_lock import finish_managed_review, managed_review, serialize_updates
+from task_manager.task_manager import TaskStatus
 
 from shared_tools.categories_tags import (
     validate_category, 
@@ -63,6 +63,7 @@ def backup_file(file_path: Path, backup_dir: Path) -> Path:
     return backup_path
 
 
+@serialize_updates
 def approve_datapoint(
     task_id: str,
     review_csv_path: Path,
@@ -79,6 +80,17 @@ def approve_datapoint(
     If complete_task is True, automatically marks the task as completed in data_pipeline.
     review_task_id is the review task ID to complete (e.g., review_dp_xxx), if different from task_id.
     """
+    managed = managed_review(task_id, review_task_id, TaskStatus.COMPLETED)
+    if managed:
+        root = Path(__file__).resolve().parents[2]
+        latest_csv_path = root / "state" / "reviewed_experiment.csv"
+        review_csv_path = root / "state" / "review" / "datapoints_for_review.csv"
+        backup_dir = None
+        if managed[2]:
+            return
+        if (review_csv_path.parent / "cancelled" / f"{task_id}_cancellation.json").exists():
+            raise ValueError("This draft already has a cancellation decision")
+
     # Validate category
     if not validate_category(category):
         raise ValueError(f"Invalid category '{category}'. Must be one of: {', '.join(sorted(VALID_CATEGORIES))}")
@@ -96,6 +108,7 @@ def approve_datapoint(
     
     # No need to check if already reviewed - just check if it exists in production
     
+    already_approved = False
     # Read production CSV or create new structure
     if latest_csv_path.exists():
         prod_rows, prod_fieldnames = read_csv_data(latest_csv_path)
@@ -103,7 +116,9 @@ def approve_datapoint(
         # Check for duplicates
         for row in prod_rows:
             if row['task_id'] == task_id:
-                raise ValueError(f"Task '{task_id}' already exists in production dataset")
+                if not managed:
+                    raise ValueError(f"Task '{task_id}' already exists in production dataset")
+                already_approved = True
     else:
         # Create new production CSV with required fields
         prod_rows = []
@@ -130,40 +145,41 @@ def approve_datapoint(
         'updated_at': datapoint.get('updated_at', datetime.now(timezone.utc).isoformat())
     }
     
-    # Set default backup directory if not provided
-    if backup_dir is None and latest_csv_path.exists():
-        backup_dir = latest_csv_path.parent / 'archive'
-    
-    # Create backup directory if it doesn't exist
-    if backup_dir:
-        backup_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Backup existing production CSV
-    if backup_dir and latest_csv_path.exists():
-        backup_path = backup_file(latest_csv_path, backup_dir)
-        print(f"✓ Created backup: {backup_path}")
-    
-    # Add to production dataset
-    prod_rows.append(approved_datapoint)
-    
-    # Write updated production CSV atomically
-    latest_csv_path.parent.mkdir(parents=True, exist_ok=True)
-    temp_fd, temp_path = tempfile.mkstemp(suffix='.csv', dir=latest_csv_path.parent)
-    try:
-        with os.fdopen(temp_fd, 'w', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=prod_fieldnames, quoting=csv.QUOTE_ALL)
-            writer.writeheader()
-            writer.writerows(prod_rows)
-        
-        # Replace original file
-        os.replace(temp_path, latest_csv_path)
-        
-    except Exception:
-        # Clean up temp file on error
-        if os.path.exists(temp_path):
-            os.unlink(temp_path)
-        raise
-    
+    if not already_approved:
+        # Set default backup directory if not provided
+        if backup_dir is None and latest_csv_path.exists():
+            backup_dir = latest_csv_path.parent / 'archive'
+
+        # Create backup directory if it doesn't exist
+        if backup_dir:
+            backup_dir.mkdir(parents=True, exist_ok=True)
+
+        # Backup existing production CSV
+        if backup_dir and latest_csv_path.exists():
+            backup_path = backup_file(latest_csv_path, backup_dir)
+            print(f"✓ Created backup: {backup_path}")
+
+        # Add to production dataset
+        prod_rows.append(approved_datapoint)
+
+        # Write updated production CSV atomically
+        latest_csv_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_fd, temp_path = tempfile.mkstemp(suffix='.csv', dir=latest_csv_path.parent)
+        try:
+            with os.fdopen(temp_fd, 'w', newline='') as f:
+                writer = csv.DictWriter(f, fieldnames=prod_fieldnames, quoting=csv.QUOTE_ALL)
+                writer.writeheader()
+                writer.writerows(prod_rows)
+
+            # Replace original file
+            os.replace(temp_path, latest_csv_path)
+
+        except Exception:
+            # Clean up temp file on error
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
+            raise
+
     # Update review CSV to mark as reviewed
     review_rows[review_index]['reviewed_at'] = datetime.now(timezone.utc).isoformat()
     
@@ -190,6 +206,10 @@ def approve_datapoint(
     print(f"  - Updated review status: {review_csv_path}")
     print(f"  - Total production datapoints: {len(prod_rows)}")
     
+    if managed:
+        finish_managed_review(managed, review_task_id, TaskStatus.COMPLETED, latest_csv_path)
+        return
+
     # Complete the task in data_pipeline if requested
     if complete_task:
         try:

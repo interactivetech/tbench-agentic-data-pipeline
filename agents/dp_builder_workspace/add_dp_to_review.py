@@ -24,6 +24,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from shared_tools.pipeline_lock import serialize_updates
+from task_manager.task_manager import TaskManager
+
 
 # Define standard columns for datapoints
 STANDARD_COLUMNS = [
@@ -211,6 +215,38 @@ def create_final_artifact(datapoint: Dict[str, str], artifacts_path: Path) -> Pa
     return artifact_path
 
 
+def submit_managed(task_id, staging, review, artifacts, worker):
+    manager = TaskManager(Path(os.environ["PIPELINE_STATE_FILE"]), task_timeout_hours=None)
+    task = manager.get_task(task_id)
+    if not task or task["type"] != "draft_dp":
+        raise ValueError(f"Unknown draft {task_id}")
+    if task["status"] == "completed":
+        return manager.submit_for_review(task_id, worker, {})
+    if task["locked_by"] != worker:
+        raise ValueError("Draft is not owned by this worker")
+
+    rows, fields = read_staging_data(staging) if staging.exists() else ([], [])
+    datapoint, index = find_task(rows, task_id)
+    ensure_review_csv(review)
+    already_submitted, _ = find_task(read_staging_data(review)[0], task_id)
+    if already_submitted:
+        datapoint = already_submitted
+    elif datapoint:
+        add_to_review_safely(datapoint, review)
+    else:
+        raise ValueError(f"Draft {task_id} has no staging or review row")
+
+    artifact = create_final_artifact(datapoint, artifacts)
+    if index is not None:
+        remove_from_staging(rows, index, fields, staging)
+    return manager.submit_for_review(task_id, worker, {
+        "review_csv_id": task_id,
+        "artifact_path": str(artifact),
+        "submitted_at": datetime.now().isoformat(),
+    })
+
+
+@serialize_updates
 def main():
     parser = argparse.ArgumentParser(
         description="Move a validated datapoint from staging to review dataset",
@@ -239,6 +275,12 @@ This will:
     review_path = base_path.parent.parent / 'state' / 'review' / 'datapoints_for_review.csv'
     artifacts_path = base_path / 'artifacts' / 'final_dps'
     
+    if worker := os.environ.get("PIPELINE_WORKER_ID"):
+        artifacts_path = Path(os.environ["PIPELINE_ARTIFACTS_DIR"]) / "final_dps"
+        review_task = submit_managed(args.task_id, staging_path, review_path, artifacts_path, worker)
+        print(f"Review task: {review_task}")
+        return
+
     try:
         # Read staging data
         rows, fieldnames = read_staging_data(staging_path)
