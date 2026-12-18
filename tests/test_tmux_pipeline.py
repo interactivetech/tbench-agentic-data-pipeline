@@ -80,9 +80,11 @@ class PilotTests(unittest.TestCase):
         with patch.object(pilot, "claude_environment", return_value=settings), patch.object(
                 pilot.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"):
             interactive, _, _ = pilot.worker_command("idea")
-            args, _, _ = pilot.worker_command("idea", headless=True)
+            args, _, _ = pilot.worker_command("idea", headless=True, permission_mode="acceptEdits")
         self.assertNotIn("--print", interactive)
         self.assertNotIn("--output-format", interactive)
+        self.assertEqual(interactive[interactive.index("--permission-mode") + 1], "auto")
+        self.assertEqual(args[args.index("--permission-mode") + 1], "acceptEdits")
         self.assertEqual(json.loads(args[args.index("--settings") + 1]), {
             "alwaysThinkingEnabled": True,
             "showThinkingSummaries": True,

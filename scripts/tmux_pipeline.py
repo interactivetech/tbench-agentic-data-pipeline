@@ -90,7 +90,7 @@ def check_stage(stage):
         raise ValueError(f"No pending {task_type} tasks")
 
 
-def worker_command(stage, *, headless=False):
+def worker_command(stage, *, headless=False, permission_mode="auto"):
     cli = shutil.which("claude")
     settings = claude_environment()
     model = settings.get("ANTHROPIC_MODEL")
@@ -125,7 +125,7 @@ def worker_command(stage, *, headless=False):
                     "--include-partial-messages"]
     else:
         prompt += " When the stage is done, tell the operator to type /exit in this pane."
-    command += ["--permission-mode", "acceptEdits", "--allowedTools", *allowed, "--", prompt]
+    command += ["--permission-mode", permission_mode, "--allowedTools", *allowed, "--", prompt]
     url = urlsplit(endpoint)
     host = url.hostname
     if ":" in host:
@@ -290,6 +290,8 @@ def main():
     launch.add_argument("stage", choices=STAGES)
     launch.add_argument("--workers", type=int, default=2)
     launch.add_argument("--headless", action="store_true", help="Use JSON streaming instead of the terminal UI")
+    launch.add_argument("--permission-mode", choices=("auto", "acceptEdits", "default"),
+                        default="auto", help="Claude Code permission mode (default: auto)")
     clean = sub.add_parser("reset", help="Archive pilot outputs and clear the active queue")
     clean.add_argument("--gateway", action="store_true", help="Also archive the saved local gateway settings")
     sub.add_parser("_worker").add_argument("manifest", type=Path)
@@ -309,7 +311,7 @@ def main():
                 RUN.mkdir(parents=True, mode=0o700, exist_ok=True)
             if args.action == "start":
                 start(args.stage, args.workers, command_factory=lambda stage: worker_command(
-                    stage, headless=args.headless))
+                    stage, headless=args.headless, permission_mode=args.permission_mode))
             elif args.action == "prepare":
                 prepare()
             elif args.action == "stop":

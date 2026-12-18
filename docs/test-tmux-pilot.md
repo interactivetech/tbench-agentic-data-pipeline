@@ -84,6 +84,13 @@ Start Idea and copy the **tmux attach command** it prints.
 uv run python scripts/tmux_pipeline.py start idea --workers 2
 ```
 
+The launcher requests Claude Code **auto permission mode** for new workers.
+For an existing pane that offers **Yes, and switch to auto mode**, select that
+option to continue without restarting. If Claude Code cannot use auto mode
+with the current provider or policy, it can fall back to Manual mode. To
+choose Manual or Accept Edits explicitly, append `--permission-mode default`
+or `--permission-mode acceptEdits` to the stage command.
+
 Two workers open side by side in the normal Claude Code terminal UI. Use
 **Ctrl+B, then Left/Right** to switch panes, and **Ctrl+O** in a Claude pane to
 expand its transcript and any reasoning the gateway returned. Once each
