@@ -401,8 +401,11 @@ fresh run instead of mixing two runs in the same staging and review CSVs.
 
 The launcher prints the tmux attach command. Each stage gets its own window
 with one pane per worker. Detach with **Ctrl+B, D**. Workers use Claude Code
-print mode and the pane shows its streamed events. Worker metadata and pane
-transcripts are under `state/tmux-pilot/workers/`. Status includes task
+print mode with verbose live events, extended thinking, and thinking summaries
+enabled. The pane streams JSON, including thinking blocks or deltas when the
+gateway returns them. In a standalone interactive Claude Code session, use
+the settings and **Ctrl+O** described in [the thinking check](#4-verify-claude-code-with-thinking-visible).
+Worker metadata and pane transcripts are under `state/tmux-pilot/workers/`. Status includes task
 counts and process exit codes. A process can exit successfully while tasks
 remain, so check both before starting the next stage.
 
@@ -422,3 +425,15 @@ The worker launcher grants the repository workflow helpers used by each role
 and keeps the benchmark data and outputs local for evaluation. If Claude
 reports a denied tool or a gateway failure, inspect its pane log before
 restarting. Do not export the pilot outputs to training data.
+
+
+### Command records across Codex chats
+
+The original manual Idea, Build, and Review commands are in
+[Run the existing agents with thinking enabled](#6-run-the-existing-agents-with-thinking-enabled).
+The tmux commands above are the equivalent entry points for this worktree.
+Every launched worker saves its exact Claude argument list in
+`state/tmux-pilot/workers/<worker>/worker.json` and its output in the adjacent
+`pane.log`. The API key remains in the ignored local gateway file, outside
+these command records. Use `git log --oneline main..HEAD` to see the
+experiment commits from a new Codex chat.

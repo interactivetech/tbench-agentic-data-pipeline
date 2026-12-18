@@ -36,6 +36,7 @@ RUN = ROOT / "state" / "tmux-pilot"
 STATE = RUN / "queue.json"
 SOCKET = "tbench-" + hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:12]
 SESSION = "pipeline"
+THINKING_SETTINGS = {"alwaysThinkingEnabled": True, "showThinkingSummaries": True}
 
 
 def now():
@@ -118,8 +119,12 @@ def worker_command(stage):
         "default local review output path. Use Write/Edit for generated files. "
         "If a required tool fails or is denied, report it and stop rather than bypassing it."
     )
-    command = [cli, "--print", "--model", model, "--verbose", "--output-format", "stream-json",
-               "--permission-mode", "acceptEdits", "--allowedTools", *allowed, "--", prompt]
+    command = [
+        cli, "--print", "--model", model, "--verbose",
+        "--settings", json.dumps(THINKING_SETTINGS),
+        "--output-format", "stream-json", "--include-partial-messages",
+        "--permission-mode", "acceptEdits", "--allowedTools", *allowed, "--", prompt,
+    ]
     url = urlsplit(endpoint)
     host = url.hostname
     if ":" in host:

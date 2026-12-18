@@ -74,6 +74,19 @@ class PilotTests(unittest.TestCase):
                 list(workers.map(update, ("a", "b")))
         self.assertEqual(sorted(path.read_text()), ["a", "b"])
 
+    def test_worker_requests_visible_thinking_and_live_partial_events(self):
+        settings = dict(ANTHROPIC_BASE_URL="http://gateway.invalid", ANTHROPIC_MODEL="test-model")
+        with patch.object(pilot, "claude_environment", return_value=settings), patch.object(
+                pilot.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"):
+            args, _, _ = pilot.worker_command("idea")
+        self.assertEqual(json.loads(args[args.index("--settings") + 1]), {
+            "alwaysThinkingEnabled": True,
+            "showThinkingSummaries": True,
+        })
+        self.assertIn("--verbose", args)
+        self.assertIn("--include-partial-messages", args)
+        self.assertEqual(args[args.index("--output-format") + 1], "stream-json")
+
     @unittest.skipUnless(shutil.which("tmux"), "tmux is unavailable")
     def test_tmux_logs_status_and_manual_stage_gate(self):
         seed = self.queue.create_task("seed_dp", {})
