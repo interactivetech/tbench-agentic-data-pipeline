@@ -368,6 +368,8 @@ experiment outputs.
 
 ## Run the four-seed tmux pilot
 
+Start with the [fresh terminal test checklist](test-tmux-pilot.md) for copy-paste commands.
+
 Use the experiment worktree for this pilot. It has its own benchmark checkout,
 queue, CSVs, and generated files. In a new worktree, set up the gateway once.
 
