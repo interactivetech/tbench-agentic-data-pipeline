@@ -401,15 +401,18 @@ Preparation imports four pinned Terminal-Bench 2.1 seeds into
 The pilot uses one queue per worktree. Use another experiment worktree for a
 fresh run instead of mixing two runs in the same staging and review CSVs.
 
-The launcher prints the tmux attach command. Each stage gets its own window
-with one pane per worker. Detach with **Ctrl+B, D**. Workers use Claude Code
-print mode with verbose live events, extended thinking, and thinking summaries
-enabled. The pane streams JSON, including thinking blocks or deltas when the
-gateway returns them. In a standalone interactive Claude Code session, use
-the settings and **Ctrl+O** described in [the thinking check](#4-verify-claude-code-with-thinking-visible).
+The launcher prints the tmux attach command. The default two workers open
+side by side in the Claude Code terminal UI. Use **Ctrl+O** inside Claude
+Code to expand tool activity and any thinking the gateway returned. Type
+`/exit` in each worker pane once its work is done. Detach with **Ctrl+B, D**.
+Add `--headless` to `start` to use live streaming JSON instead.
 Worker metadata and pane transcripts are under `state/tmux-pilot/workers/`. Status includes task
 counts and process exit codes. A process can exit successfully while tasks
 remain, so check both before starting the next stage.
+
+Use `uv run python scripts/tmux_pipeline.py stop` to terminate the private
+pilot session. After stopping workers, `reset` archives local pilot outputs
+and `prepare` creates a fresh queue. See the [stop and reset checklist](test-tmux-pilot.md#4-check-results-stop-or-reset).
 
 If a worker exits with a claim, inspect its transcript and run
 `uv run python scripts/tmux_pipeline.py recover`. This releases claims

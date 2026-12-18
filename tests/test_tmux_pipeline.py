@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -78,7 +79,10 @@ class PilotTests(unittest.TestCase):
         settings = dict(ANTHROPIC_BASE_URL="http://gateway.invalid", ANTHROPIC_MODEL="test-model")
         with patch.object(pilot, "claude_environment", return_value=settings), patch.object(
                 pilot.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"):
-            args, _, _ = pilot.worker_command("idea")
+            interactive, _, _ = pilot.worker_command("idea")
+            args, _, _ = pilot.worker_command("idea", headless=True)
+        self.assertNotIn("--print", interactive)
+        self.assertNotIn("--output-format", interactive)
         self.assertEqual(json.loads(args[args.index("--settings") + 1]), {
             "alwaysThinkingEnabled": True,
             "showThinkingSummaries": True,
@@ -87,6 +91,26 @@ class PilotTests(unittest.TestCase):
         self.assertIn("--include-partial-messages", args)
         self.assertEqual(args[args.index("--output-format") + 1], "stream-json")
 
+    def test_reset_archives_runtime_files_and_keeps_gateway(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        run = self.root / "state" / "tmux-pilot"
+        run.mkdir(parents=True)
+        (run / "queue.json").write_text("{}")
+        settings = self.root / ".env.tmux-pilot"
+        settings.touch()
+        with patch.multiple(pilot, ROOT=self.root, RUN=run, ENV_FILE=settings), patch.object(
+                pilot, "stop"), patch.object(pilot, "live_panes", return_value={"worker"}):
+            with self.assertRaisesRegex(ValueError, "Stop the pilot"):
+                pilot.reset()
+        self.assertTrue(run.exists())
+        with patch.multiple(pilot, ROOT=self.root, RUN=run, ENV_FILE=settings), patch.object(
+                pilot, "stop"), patch.object(pilot, "live_panes", return_value=set()), contextlib.redirect_stdout(io.StringIO()):
+            pilot.reset()
+        self.assertFalse(run.exists())
+        self.assertTrue(settings.exists())
+        archive = self.root / "state" / "tmux-pilot-archive"
+        self.assertEqual(len(list(archive.glob("*/state/tmux-pilot/queue.json"))), 1)
+
     @unittest.skipUnless(shutil.which("tmux"), "tmux is unavailable")
     def test_tmux_logs_status_and_manual_stage_gate(self):
         seed = self.queue.create_task("seed_dp", {})
@@ -94,13 +118,18 @@ class PilotTests(unittest.TestCase):
         with patch.multiple(pilot, RUN=self.root, STATE=self.state, SOCKET=socket):
             try:
                 def stub(_stage):
-                    return [sys.executable, "-c", "import time; print('stub ready', flush=True); "
+                    return [sys.executable, "-c", "import time; print('stub tty:', __import__('sys').stdin.isatty(), flush=True); "
                             "time.sleep(2)"], "stub-model", "http://local"
 
                 with contextlib.redirect_stdout(io.StringIO()):
                     pilot.start("idea", 2, command_factory=stub)
                 self.assertEqual(len(pilot.manifest_paths()), 2)
                 self.assertEqual(len(pilot.live_panes()), 2)
+                panes = pilot.tmux("list-panes", "-t", pilot.SESSION,
+                                   "-F", "#{pane_left} #{pane_top}").stdout.splitlines()
+                lefts, tops = zip(*(line.split() for line in panes))
+                self.assertEqual(len(set(lefts)), 2)
+                self.assertEqual(len(set(tops)), 1)
                 with self.assertRaisesRegex(ValueError, "still running"):
                     pilot.start("idea", 1, command_factory=stub)
                 with self.assertRaisesRegex(ValueError, "earlier stage"):
@@ -118,7 +147,7 @@ class PilotTests(unittest.TestCase):
                 self.assertEqual(self.queue.get_task(seed)["status"], "pending")
                 for manifest in pilot.manifest_paths():
                     self.assertEqual(json.loads(manifest.read_text())["exit_code"], 0)
-                    self.assertIn("stub ready", manifest.with_name("pane.log").read_text())
+                    self.assertIn("stub tty: True", manifest.with_name("pane.log").read_text())
             finally:
                 pilot.tmux("kill-server", check=False)
 

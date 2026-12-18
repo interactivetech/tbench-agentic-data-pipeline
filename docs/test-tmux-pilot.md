@@ -84,9 +84,12 @@ Start Idea and copy the **tmux attach command** it prints.
 uv run python scripts/tmux_pipeline.py start idea --workers 2
 ```
 
-Use **Ctrl+B, then D** to detach and return to your shell. Check status after
-both workers exit. Continue when the Idea queue has drained and drafts are
-pending.
+Two workers open side by side in the normal Claude Code terminal UI. Use
+**Ctrl+B, then Left/Right** to switch panes, and **Ctrl+O** in a Claude pane to
+expand its transcript and any reasoning the gateway returned. Once each
+worker reports it is done, type `/exit` in that pane. Use **Ctrl+B, then D**
+to detach and return to the shell. Continue when both workers have exited,
+the Idea queue has drained, and drafts are pending.
 
 ```bash
 uv run python scripts/tmux_pipeline.py status
@@ -94,15 +97,16 @@ docker info
 uv run python scripts/tmux_pipeline.py start build --workers 2
 ```
 
-Attach using the command printed for Build. When the build queue has drained
-and review tasks are pending, start Review.
+Attach using the command printed for Build. Exit each Claude pane after it
+reports completion. When the build queue has drained and review tasks are
+pending, start Review.
 
 ```bash
 uv run python scripts/tmux_pipeline.py status
 uv run python scripts/tmux_pipeline.py start review --workers 2
 ```
 
-## 4. Check results or recover a claim
+## 4. Check results, stop, or reset
 
 ```bash
 uv run python scripts/tmux_pipeline.py status
@@ -112,12 +116,30 @@ find state/tmux-pilot/workers -type f \( -name worker.json -o -name pane.log \) 
 Each `worker.json` records the launch arguments and exit code. Read the adjacent
 `pane.log` to see the streamed output. If a worker exited with a claim, inspect
 its log and any files it created, then release claims belonging to exited
-workers and restart the same stage.
+workers and restart the same stage. To stop all pilot panes before doing this,
+use the first command below. It targets the private pilot tmux session.
+
 
 ```bash
+uv run python scripts/tmux_pipeline.py stop
 uv run python scripts/tmux_pipeline.py recover
 uv run python scripts/tmux_pipeline.py status
 ```
+
+To start over, stop the pilot and archive its existing queue, logs, drafts,
+and output files. Reset keeps the benchmark cache and the saved gateway by
+default. Use `reset --gateway` if you also want to archive the local gateway
+settings, then run the gateway setup command again.
+
+```bash
+uv run python scripts/tmux_pipeline.py stop
+uv run python scripts/tmux_pipeline.py reset
+uv run python scripts/tmux_pipeline.py prepare
+uv run python scripts/tmux_pipeline.py status
+```
+
+Reset prints its backup path under `state/tmux-pilot-archive/`. For raw
+streaming JSON, add `--headless` to a stage's `start` command.
 
 See the [full runbook](local-claude-code.md#run-the-four-seed-tmux-pilot) for
 gateway troubleshooting and the original manual role commands.
