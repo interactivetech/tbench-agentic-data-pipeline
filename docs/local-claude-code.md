@@ -369,9 +369,18 @@ experiment outputs.
 ## Run the four-seed tmux pilot
 
 Use the experiment worktree for this pilot. It has its own benchmark checkout,
-queue, CSVs, and generated files. Configure the local Claude Code gateway as
-above before starting the first stage. Install tmux and start Docker before
-Build and Review.
+queue, CSVs, and generated files. In a new worktree, set up the gateway once.
+
+```bash
+uv run python scripts/configure_gateway.py http://your-inference-host:8001/v1
+```
+
+Enter the API key at the hidden prompt. The script discovers the served model,
+checks Anthropic Messages compatibility, and saves settings to
+`.env.tmux-pilot` with owner-only permissions. Git ignores this file. If the
+server advertises several models, rerun with `--model` and the exact ID printed
+by the script. The launcher and workers read the file automatically. Do not
+source it in your shell. Install tmux and start Docker before Build and Review.
 
 ```bash
 uv run python scripts/tmux_pipeline.py prepare
@@ -403,10 +412,11 @@ belonging to exited workers. Start the same stage again to continue. For an
 interrupted Idea worker, inspect any drafts it already created before retrying
 the seed. Existing draft-to-review handoffs can be retried by draft ID.
 
-All stages should use the same exported gateway settings. The private tmux
-server inherits them when it starts. To change the gateway between stages,
-close the pilot tmux server after its workers have exited, then start the next
-stage from the shell with the new settings. Worker logs survive the server.
+To change the saved gateway, rerun the setup script between stages. If the
+local file is absent, the launcher falls back to the exported gateway settings
+and the tmux server inherits them when it starts. For that fallback, restart
+the private tmux server after its workers exit if you change the exports.
+Worker logs survive the server.
 
 The worker launcher grants the repository workflow helpers used by each role
 and keeps the benchmark data and outputs local for evaluation. If Claude

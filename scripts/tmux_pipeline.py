@@ -18,6 +18,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from init_seed_tasks import import_seed_tasks
+from scripts.configure_gateway import claude_environment
 from scripts.smoke_test_tbench21 import REVISION, pull_tasks
 from shared_tools.pipeline_lock import exclusive_lock
 from task_manager.task_manager import TaskManager
@@ -90,10 +91,11 @@ def check_stage(stage):
 
 def worker_command(stage):
     cli = shutil.which("claude")
-    model = os.environ.get("ANTHROPIC_MODEL")
-    endpoint = os.environ.get("ANTHROPIC_BASE_URL")
+    settings = claude_environment()
+    model = settings.get("ANTHROPIC_MODEL")
+    endpoint = settings.get("ANTHROPIC_BASE_URL")
     if not cli or not model or not endpoint or not urlsplit(endpoint).hostname:
-        raise ValueError("Configure Claude Code, ANTHROPIC_MODEL, and ANTHROPIC_BASE_URL first")
+        raise ValueError("Install Claude Code and configure the gateway with scripts/configure_gateway.py")
     if stage != "idea":
         docker = shutil.which("docker")
         if not docker or subprocess.run([docker, "info"], capture_output=True).returncode:
@@ -181,15 +183,15 @@ def run_worker(manifest):
             raise ValueError("Worker startup timed out before log setup")
         time.sleep(0.05)
     meta = json.loads(manifest.read_text())
-    env = dict(os.environ, PIPELINE_STATE_FILE=str(STATE),
-               PIPELINE_ARTIFACTS_DIR=str(ROOT / "artifacts" / "tmux-pilot"),
-               PIPELINE_WORKER_ID=meta["worker"], PIPELINE_CSV_LOCK=str(RUN / "csv.lock"))
-    env.pop("CLAUDECODE", None)
-    env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env["PATH"]))
     meta["started_at"] = now()
     write_json(manifest, meta)
     exit_code = 1
     try:
+        env = dict(claude_environment(), PIPELINE_STATE_FILE=str(STATE),
+                   PIPELINE_ARTIFACTS_DIR=str(ROOT / "artifacts" / "tmux-pilot"),
+                   PIPELINE_WORKER_ID=meta["worker"], PIPELINE_CSV_LOCK=str(RUN / "csv.lock"))
+        env.pop("CLAUDECODE", None)
+        env["PATH"] = os.pathsep.join((str(Path(sys.executable).parent), env["PATH"]))
         exit_code = subprocess.run(meta["argv"], env=env, cwd=ROOT,
                                    stdin=subprocess.DEVNULL).returncode
     finally:
