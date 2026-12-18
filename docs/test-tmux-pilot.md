@@ -91,6 +91,17 @@ with the current provider or policy, it can fall back to Manual mode. To
 choose Manual or Accept Edits explicitly, append `--permission-mode default`
 or `--permission-mode acceptEdits` to the stage command.
 
+For YOLO mode in an isolated environment, opt in when launching a new stage:
+
+```bash
+uv run python scripts/tmux_pipeline.py start idea --workers 2 --permission-mode bypassPermissions
+```
+
+Claude Code can show a first-use confirmation and still prompt for certain
+protected actions. A Git worktree shares the filesystem permissions of the
+user running Claude. To change modes mid-run, exit the panes or use `stop`
+and `recover` before restarting the same stage. Keep the existing queue.
+
 Two workers open side by side in the normal Claude Code terminal UI. Use
 **Ctrl+B, then Left/Right** to switch panes, and **Ctrl+O** in a Claude pane to
 expand its transcript and any reasoning the gateway returned. Once each
